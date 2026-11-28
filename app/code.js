@@ -1,11 +1,17 @@
 // Repo Viewer: Go to definition, outline column, syntax highlighting languages.
-import { $, body, esc, extOf, isMd, loadScript, main, parent, prefs, resolve, savePrefs, tick } from './core.js';
+import { $, body, esc, main, parent, prefs, resolve, savePrefs, tick } from './core.js';
+import { isMd } from './types.js';
 import { R, RD, cur, fH, navPush, navSaveY } from './state.js';
 import { navPaint, route } from './route.js';
 import { ensureTexts } from './repos.js';
-import { NAMED, buildOutline, olFamily } from './outline.js';
+import { FAMILIES, buildOutline, olFamily } from './outline.js';
 import { openRefs } from './finder.js';
 /* ---------- go to definition ---------- */
+/* files whose outline entries are definitions to jump to (not keys, sections or CSS rules) */
+const hasDefs = f => {
+  const d = FAMILIES[olFamily(f.name)];
+  return !!d && d.defs !== false;
+};
 /* RD is replaced together with R, so one index per RD is one per repository */
 function getIndex() {
   if (RD.index) return RD.index;
@@ -13,7 +19,7 @@ function getIndex() {
     map = new Map();
   return (RD.index = (async () => {
     const tf = await ensureTexts(
-      RD.files.filter(f => f.kind === 't' && !isMd(f.path) && f.size < 600000 && olFamily(f.name)),
+      RD.files.filter(f => f.kind === 't' && !isMd(f.path) && f.size < 600000 && hasDefs(f)),
       (d, n) => {
         const b = $('#pdef');
         if (b && b.disabled) b.textContent = `Downloading ${d}/${n}…`;
@@ -25,7 +31,6 @@ function getIndex() {
       if (k % 150 === 149) await tick();
       const f = tf[k];
       for (const it of buildOutline(f)) {
-        if (/^(key|section|rule|@)$/.test(it.kind)) continue;
         const nm = it.name.split(/::|[.:#]/).pop();
         if (!nm || /\s/.test(nm)) continue;
         let a = map.get(nm);
@@ -158,14 +163,14 @@ export function onCodeTap(e) {
   pre.setEnd(c.node, c.offset);
   const off = pre.toString().length,
     text = t.textContent,
-    fam = olFamily(cur.name),
-    wc = fam === 'lisp' ? /[^\s()'"`,;\[\]{}#]/ : /^(css|sh|make)$/.test(fam || '') ? /[\w$-]/ : /[\w$]/;
+    d = FAMILIES[olFamily(cur.name)] || {},
+    wc = d.word || /[\w$]/;
   let a = off,
     b = off;
   while (a > 0 && wc.test(text[a - 1])) a--;
   while (b < text.length && wc.test(text[b])) b++;
   const word = text.slice(a, b);
-  if (!word || /^[\d.]+$/.test(word) || (fam !== 'lisp' && /^\d/.test(word))) {
+  if (!word || /^[\d.]+$/.test(word) || (!d.digits && /^\d/.test(word))) {
     closePop();
     return;
   }
@@ -378,100 +383,4 @@ function openOLSheet() {
   qi.oninput = () => olList(ul, OL.items, qi.value, pick);
   $('#olsn').textContent = OL.items.length;
   sh.hidden = false;
-}
-const LMAP = {
-  tsx: 'typescript',
-  mts: 'typescript',
-  cts: 'typescript',
-  jsx: 'javascript',
-  mjs: 'javascript',
-  cjs: 'javascript',
-  yml: 'yaml',
-  h: 'c',
-  hpp: 'cpp',
-  cc: 'cpp',
-  kt: 'kotlin',
-  rs: 'rust',
-  py: 'python',
-  rb: 'ruby',
-  sh: 'bash',
-  zsh: 'bash',
-  toml: 'ini',
-  tf: 'ini',
-  hcl: 'ini',
-  vue: 'xml',
-  svelte: 'xml',
-  jsonc: 'json',
-  plist: 'xml',
-};
-export const XLANG = {
-  el: 'lisp',
-  elisp: 'lisp',
-  'emacs-lisp': 'lisp',
-  lisp: 'lisp',
-  lsp: 'lisp',
-  cl: 'lisp',
-  scm: 'scheme',
-  ss: 'scheme',
-  rkt: 'scheme',
-  scheme: 'scheme',
-  clj: 'clojure',
-  cljs: 'clojure',
-  cljc: 'clojure',
-  edn: 'clojure',
-  clojure: 'clojure',
-  dockerfile: 'dockerfile',
-  docker: 'dockerfile',
-  ex: 'elixir',
-  exs: 'elixir',
-  elixir: 'elixir',
-  erl: 'erlang',
-  hrl: 'erlang',
-  erlang: 'erlang',
-  hs: 'haskell',
-  haskell: 'haskell',
-  scala: 'scala',
-  sc: 'scala',
-  dart: 'dart',
-  ps1: 'powershell',
-  psm1: 'powershell',
-  powershell: 'powershell',
-  pwsh: 'powershell',
-  ml: 'ocaml',
-  mli: 'ocaml',
-  ocaml: 'ocaml',
-  fs: 'fsharp',
-  fsx: 'fsharp',
-  fsharp: 'fsharp',
-  jl: 'julia',
-  julia: 'julia',
-  nim: 'nim',
-  tex: 'latex',
-  latex: 'latex',
-  proto: 'protobuf',
-  protobuf: 'protobuf',
-  cmake: 'cmake',
-  vim: 'vim',
-  groovy: 'groovy',
-  gradle: 'groovy',
-  tcl: 'tcl',
-  elm: 'elm',
-  nix: 'nix',
-};
-/* resolves true once highlight.js knows language n */
-const hasLang = n => !!(window.hljs && hljs.getLanguage(n));
-export const loadLang = n =>
-  hasLang(n)
-    ? Promise.resolve(true)
-    : loadScript(`lib/languages/${n}.min.js`).then(
-        () => hasLang(n),
-        () => false,
-      );
-export function langOf(name) {
-  if (!window.hljs) return null;
-  const l = name.toLowerCase(),
-    k = l.startsWith('dockerfile.') || l.endsWith('.dockerfile') ? 'dockerfile' : NAMED[l]?.[0];
-  const e = extOf(l),
-    g = k || LMAP[e] || XLANG[e] || e;
-  return g && (hljs.getLanguage(g) || Object.values(XLANG).includes(g)) ? g : null;
 }

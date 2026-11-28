@@ -11,18 +11,18 @@ import {
   curModel,
   esc,
   fmt,
-  isMd,
   main,
   parent,
   prefs,
   savePrefs,
   splitFm,
 } from './core.js';
+import { isMd, langOf, loadLang } from './types.js';
 import { R, blobUrl, ghLink, navPush, setView } from './state.js';
 import { setCrumbs } from './route.js';
 import { loadFile, needsLoad, openSettings } from './repos.js';
 import { expandTo, renderMd, renderTree, splitLines } from './views.js';
-import { langOf, loadLang, markLine, setupOutline } from './code.js';
+import { markLine, setupOutline } from './code.js';
 import { claudeStream } from './claude.js';
 /* signal: aborts when the next view starts; o: see route() */
 export async function showFile(f, signal, o = {}) {
