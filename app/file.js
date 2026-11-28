@@ -11,29 +11,21 @@ import {
   curModel,
   esc,
   fmt,
-  isMd,
   main,
   parent,
   prefs,
   savePrefs,
   splitFm,
 } from './core.js';
-import { R, blobUrl, cur, ghLink, navPush, setView } from './state.js';
+import { isMd, langOf, loadLang } from './types.js';
+import { R, blobUrl, ghLink, navPush, setView } from './state.js';
 import { setCrumbs } from './route.js';
 import { loadFile, needsLoad, openSettings } from './repos.js';
 import { expandTo, renderMd, renderTree, splitLines } from './views.js';
-import { clearOL, langOf, loadLang, markLine, setupOutline } from './code.js';
+import { markLine, setupOutline } from './code.js';
 import { claudeStream } from './claude.js';
-/* the translation being streamed, so a new view can stop it */
-let TR = null;
-const stopTr = () => {
-  if (TR) TR.abort();
-  TR = null;
-};
-/* o: see route() */
-export async function showFile(f, o = {}) {
-  stopTr();
-  clearOL();
+/* signal: aborts when the next view starts; o: see route() */
+export async function showFile(f, signal, o = {}) {
   setView(f, null);
   setCrumbs(f.path, true);
   if (needsLoad(f)) {
@@ -41,11 +33,11 @@ export async function showFile(f, o = {}) {
     try {
       await loadFile(f);
     } catch (e) {
-      if (cur === f)
+      if (!signal.aborted)
         main.innerHTML = `<div class="card note">Could not load this file (${esc(e.message)}). ${ghLink(f.path, 'Open on GitHub')}</div>`;
       return;
     }
-    if (cur !== f) return;
+    if (signal.aborted) return;
   }
   if (o.push !== false) navPush(f.path);
   expandTo(parent(f.path));
@@ -67,11 +59,19 @@ export async function showFile(f, o = {}) {
     bd.innerHTML = `<img class="pv" alt="${esc(f.name)}" src="${blobUrl(f)}">`;
     return;
   }
-  let line = o.line || 0; /* shown in Source view, then forgotten */
+  /* line: shown in Source view, then forgotten; shown: the mode on screen; drawn: aborts the body drawn last */
+  let line = o.line || 0,
+    shown = '',
+    drawn = null;
   /* clicked: the Translate button was just pressed, so translate even with nothing saved yet */
   const draw = (clicked = false) => {
     const mode = !md || line ? 'source' : prefs.md,
       pv = mode !== 'source';
+    /* each drawing of the body has its own signal, so leaving Translate stops the translation */
+    drawn?.abort();
+    drawn = new AbortController();
+    const sig = AbortSignal.any([signal, drawn.signal]);
+    shown = mode;
     main.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === mode));
     for (const id of ['#bw', '#bm', '#bp']) {
       const x = $(id);
@@ -83,6 +83,7 @@ export async function showFile(f, o = {}) {
       trView(
         f,
         bd,
+        sig,
         clicked
           ? null
           : () => {
@@ -93,7 +94,6 @@ export async function showFile(f, o = {}) {
       );
       return;
     }
-    stopTr();
     if (pv) {
       bd.innerHTML = '<article class="md"></article>';
       renderMd(bd.firstChild, f.text, f.path);
@@ -105,7 +105,7 @@ export async function showFile(f, o = {}) {
       bd.innerHTML = '<p class="note">Loading…</p>';
       loadLang(lang).then(() => {
         f._lf = 1;
-        if (cur === f) draw();
+        if (!sig.aborted) draw();
       });
       return;
     }
@@ -129,7 +129,7 @@ export async function showFile(f, o = {}) {
   if (o.y != null) requestAnimationFrame(() => scrollTo(0, o.y));
   main.querySelectorAll('.seg button').forEach(x =>
     x.addEventListener('click', () => {
-      if (x.dataset.v === 'translate' && prefs.md === 'translate' && TR) return;
+      if (x.dataset.v === shown) return;
       prefs.md = x.dataset.v;
       savePrefs();
       draw(x.dataset.v === 'translate');
@@ -197,7 +197,11 @@ const cleanTr = t => {
   const m = t.match(/^\s*```(?:markdown|md)?\n([\s\S]*?)\n```\s*$/);
   return m ? m[1] : t;
 };
-async function trView(f, bd, fallback) {
+/* signal: aborts when the body is drawn again or the view ends */
+async function trView(f, bd, signal, fallback) {
+  /* changing the language or model draws the translate view again with a fresh signal */
+  const again = new AbortController(),
+    sig = AbortSignal.any([signal, again.signal]);
   const [fm, src] = splitFm(f.text),
     chunks = chunkMd(src),
     n = chunks.length,
@@ -215,7 +219,7 @@ async function trView(f, bd, fallback) {
   try {
     recs = new Map(await IDB.scan(pre, 'tr'));
   } catch (e) {}
-  if (cur !== f || prefs.md !== 'translate') return;
+  if (sig.aborted) return;
   const fits = v => v && v.n === n && v.out && v.out.length;
   let out = [],
     used = '',
@@ -317,11 +321,12 @@ async function trView(f, bd, fallback) {
   paint();
   status();
   const reopen = upd => e => {
-    if (ctrl) ctrl.abort();
+    again.abort();
     upd(e.target.value);
     savePrefs();
-    trView(f, bd);
+    trView(f, bd, signal);
   };
+  addEventListener('secrets', status, { signal: sig });
   $('#tl').addEventListener(
     'change',
     reopen(v => (prefs.lang = v)),
@@ -344,8 +349,8 @@ async function trView(f, bd, fallback) {
     if (fresh) out = [];
     err = '';
     ctrl = new AbortController();
-    const my = ctrl;
-    TR = my;
+    const my = ctrl,
+      run = AbortSignal.any([sig, my.signal]);
     paint();
     status();
     let wentAway = document.hidden;
@@ -354,12 +359,12 @@ async function trView(f, bd, fallback) {
     };
     document.addEventListener('visibilitychange', onVis);
     try {
-      while (out.length < n && !my.signal.aborted) {
+      while (out.length < n && !run.aborted) {
         const i = out.length;
         partial = '';
         const prompt = `Translate the Markdown between the markers into ${L[2]}.\nOutput ONLY the translated Markdown: no preface, no notes, no markers, no code fence around the whole answer.\nRules:\n- Keep the Markdown structure exactly: headings, lists, tables, links, images, HTML tags and blank lines.\n- Do not translate fenced code blocks, inline code, URLs, link targets, file paths, commands or identifiers.\n- Keep product names and established technical terms in their usual form.\n- This is part ${i + 1} of ${n} of the file "${f.path}". Translate only this part.\n\n=====BEGIN=====\n${chunks[i]}\n=====END=====`;
         const o = {
-          signal: my.signal,
+          signal: run,
           model: M[0],
           effort: eff,
           onText: ({ text }) => {
@@ -367,7 +372,7 @@ async function trView(f, bd, fallback) {
             if (!tm)
               tm = setTimeout(() => {
                 tm = 0;
-                if (TR === my) paint();
+                if (!run.aborted) paint();
               }, 400);
           },
         };
@@ -379,15 +384,14 @@ async function trView(f, bd, fallback) {
         try {
           await IDB.op('tr', 'readwrite', s => (s.put(rec, key), s.put(rec, base)));
         } catch (e) {}
+        if (sig.aborted) continue;
         mark();
-        if (TR === my) {
-          paint();
-          status();
-        }
+        paint();
+        status();
       }
     } catch (e) {
       partial = '';
-      if (!my.signal.aborted)
+      if (!run.aborted)
         err =
           (wentAway || document.hidden) && e?.code !== 'rate_limited'
             ? `Interrupted while the app was in the background — ${out.length} of ${n} part${n === 1 ? '' : 's'} saved. Tap Continue to resume.`
@@ -395,9 +399,8 @@ async function trView(f, bd, fallback) {
     } finally {
       document.removeEventListener('visibilitychange', onVis);
       if (fresh && !out.length) out = prev;
-      if (TR === my) TR = null;
       if (ctrl === my) ctrl = null;
-      if (cur === f && prefs.md === 'translate' && art.isConnected) {
+      if (!sig.aborted) {
         clearTimeout(tm);
         tm = 0;
         paint();

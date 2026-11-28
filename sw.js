@@ -1,5 +1,5 @@
 // Repo Viewer service worker: network first, cached copy when offline.
-const CACHE = 'rv-5b2e07c9d1';
+const CACHE = 'rv-c3a91f4e07';
 const SHELL = [
   './',
   'index.html',
@@ -11,6 +11,7 @@ const SHELL = [
   'lib/highlight.min.js',
   'app/core.js',
   'app/state.js',
+  'app/types.js',
   'app/repos.js',
   'app/views.js',
   'app/outline.js',

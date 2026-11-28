@@ -119,6 +119,7 @@ export const SECRETS = {
       sessionStorage.removeItem(this.k(n));
       if (v) (remember ? localStorage : sessionStorage).setItem(this.k(n), v);
     } catch (e) {}
+    dispatchEvent(new Event('secrets')); /* views that depend on a key (the translate button) repaint */
   },
 };
 export const IDB = {
@@ -178,21 +179,14 @@ export const IDB = {
     return this.op(st, 'readwrite', s => s.delete(IDBKeyRange.bound(prefix, prefix + '\uffff')));
   },
 };
-export const MIME = {
-  png: 'image/png',
-  jpg: 'image/jpeg',
-  jpeg: 'image/jpeg',
-  gif: 'image/gif',
-  webp: 'image/webp',
-  avif: 'image/avif',
-  svg: 'image/svg+xml',
-  ico: 'image/x-icon',
-};
 const UTF8 = new TextDecoder('utf-8');
 /* let the browser paint and handle input during a long loop */
 export const tick = () => new Promise(r => setTimeout(r));
 /* a file's text, or null when its first 8000 bytes hold a NUL (binary) */
-export const textOf = b => (b.subarray(0, 8000).includes(0) ? null : UTF8.decode(b));
+/* a NUL byte in the first 8000 bytes means binary */
+export const isBinary = b => b.subarray(0, 8000).includes(0);
+/* a file's text, or null when it is binary */
+export const textOf = b => (isBinary(b) ? null : UTF8.decode(b));
 /* front matter between "---" lines: [whole block, rest, inner text] */
 export const splitFm = t => {
   const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
@@ -227,8 +221,6 @@ export const fmt = n =>
       : n < 1073741824
         ? (n / 1048576).toFixed(1) + ' MB'
         : (n / 1073741824).toFixed(1) + ' GB';
-export const isMd = p => /\.(md|markdown|mdx)$/i.test(p);
-export const icon = f => (f.kind === 'i' ? 'i-img' : isMd(f.path) ? 'i-md' : 'i-file');
 export const ic = (id, c = '') => `<svg class="ic ${c}"><use href="#${id}"/></svg>`;
 export const parent = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 export const cleanFull = v => {

@@ -3,7 +3,6 @@ import {
   $,
   IDB,
   LS,
-  MIME,
   SECRETS,
   body,
   buildLine,
@@ -11,50 +10,39 @@ import {
   commonTop,
   encPath,
   esc,
-  extOf,
   fmt,
   ic,
   main,
   parent,
-  prefs,
   textOf,
   toast,
   zipSha,
 } from './core.js';
-import { R, RD, REPOS, cur, ensureDir, rH, saveRepos, setRepo, setRepos } from './state.js';
+import { kindOf } from './types.js';
+import { R, RD, REPOS, ensureDir, rH, saveRepos, setRepo, setRepos } from './state.js';
 import { enter, libView, route, toLib } from './route.js';
 import { diagHtml, paintDiag } from './diag.js';
 /* ZIPs that could not be saved on the device: their only copy until the app is closed */
 const mem = new Map();
-const BIN_EXT =
-  /^(zip|gz|tgz|bz2|xz|7z|rar|jar|war|class|exe|dll|so|dylib|a|o|obj|bin|dat|pdf|woff2?|ttf|otf|eot|mp3|mp4|m4a|mov|avi|webm|wav|flac|ogg|psd|ai|sketch|fig|xcf|blend|pyc|wasm|db|sqlite|ico|icns|heic)$/;
-function build(meta, files, remote) {
+/* a ZIP's files as entries, without the top folder that GitHub's ZIPs wrap everything in */
+function zipEntries(files) {
+  const keys = Object.keys(files).filter(p => !p.endsWith('/')),
+    top = commonTop(keys);
+  return keys.map(p => ({ path: top ? p.slice(top.length + 1) : p, size: files[p].length, bytes: files[p] }));
+}
+/* a GitHub file list, as saved on the device: [path, size] */
+const treeEntries = files => files.map(([path, size]) => ({ path, size }));
+/* open a repository from its entries { path, size, bytes? }: a ZIP's entries hold their bytes, which are decoded
+   when the file is first needed; GitHub files are downloaded then */
+function build(meta, entries) {
   setRepo(meta);
-  if (remote) {
-    RD.files = files
-      .slice()
-      .sort((a, b) => (a[0] < b[0] ? -1 : 1))
-      .map(([path, size], i) => {
-        const name = path.split('/').pop(),
-          ext = extOf(name);
-        const kind = MIME[ext] && ext !== 'ico' ? 'i' : BIN_EXT.test(ext) || size > 1048576 ? 'b' : 't';
-        return { i, path, name, size, kind, text: null, bytes: null, remote: true };
-      });
-  } else {
-    const keys = Object.keys(files)
-        .filter(p => !p.endsWith('/'))
-        .sort(),
-      top = commonTop(keys);
-    RD.files = keys.map((p, i) => {
-      const b = files[p],
-        path = top ? p.slice(top.length + 1) : p,
-        name = path.split('/').pop(),
-        ext = extOf(name);
-      const text = MIME[ext] ? null : textOf(b),
-        kind = MIME[ext] ? 'i' : text == null ? 'b' : 't';
-      return { i, path, name, size: b.length, kind, text, bytes: kind === 'i' ? b : null };
+  RD.files = entries
+    .sort((a, b) => (a.path < b.path ? -1 : 1))
+    .map(({ path, size, bytes }, i) => {
+      const name = path.split('/').pop(),
+        kind = kindOf(name, size, bytes);
+      return { i, path, name, size, kind, text: null, bytes: (kind !== 'b' && bytes) || null };
     });
-  }
   RD.byPath = new Map(RD.files.map(f => [f.path, f]));
   ensureDir('');
   for (const f of RD.files) RD.dirs[ensureDir(parent(f.path))].files.push(f.i);
@@ -66,13 +54,13 @@ function build(meta, files, remote) {
   body.classList.remove('norepo');
 }
 /* put a freshly imported repository first in the library and show it */
-function addRepo(meta, files, remote) {
+function addRepo(meta, entries) {
   try {
     navigator.storage?.persist?.();
   } catch (e) {}
   setRepos([meta, ...REPOS.filter(r => r.id !== meta.id)]);
   closeAdd();
-  build(meta, files, remote);
+  build(meta, entries);
   enter(meta);
 }
 async function importZip(file) {
@@ -81,7 +69,8 @@ async function importZip(file) {
   try {
     const buf = new Uint8Array(await file.arrayBuffer()),
       files = fflate.unzipSync(buf),
-      keys = Object.keys(files);
+      keys = Object.keys(files),
+      entries = zipEntries(files);
     if (!keys.length) throw Error('the ZIP is empty');
     const tgt = addTarget && REPOS.find(r => r.id === addTarget),
       top = commonTop(keys),
@@ -98,7 +87,7 @@ async function importZip(file) {
       name: full || (old && old.name) || top || file.name.replace(/\.zip$/i, ''),
       size: buf.length,
       at: Date.now(),
-      n: keys.filter(k => !k.endsWith('/')).length,
+      n: entries.length,
     };
     try {
       await IDB.put(id, buf);
@@ -111,7 +100,7 @@ async function importZip(file) {
       /* an Update that could not be saved must not leave the previous ZIP to reappear after a reload */
       IDB.del(id).catch(() => {});
     }
-    addRepo(meta, files);
+    addRepo(meta, entries);
     toast(
       meta.volatile
         ? `Loaded, but could not save on this device (${meta.saveErr}). It stays available until the app is closed.`
@@ -171,10 +160,22 @@ async function ghTree(full, sha) {
   };
 }
 const fileKey = f => `${R.full}@${R.sha}:${f.path}`;
-export const needsLoad = f => f && f.remote && ((f.kind === 't' && f.text == null) || (f.kind === 'i' && !f.bytes));
+export const needsLoad = f => f && ((f.kind === 't' && f.text == null) || (f.kind === 'i' && !f.bytes));
+/* keep an image's bytes, or a text's text (a NUL byte makes it binary) */
+function settle(f, b) {
+  if (f.kind === 'i') f.bytes = b;
+  else {
+    f.bytes = null;
+    if ((f.text = textOf(b)) == null) f.kind = 'b';
+  }
+}
 const loading = new Map();
 export function loadFile(f) {
   if (!needsLoad(f)) return Promise.resolve();
+  if (f.bytes) {
+    settle(f, f.bytes); /* a ZIP's file */
+    return Promise.resolve();
+  }
   const key = fileKey(f);
   if (loading.has(key)) return loading.get(key);
   const repo = R;
@@ -195,8 +196,7 @@ export function loadFile(f) {
       b = new Uint8Array(await r.arrayBuffer());
       IDB.put(key, b, 'files').catch(() => {});
     }
-    if (f.kind === 'i') f.bytes = b;
-    else if ((f.text = textOf(b)) == null) f.kind = 'b';
+    settle(f, b);
   })();
   loading.set(key, p);
   p.finally(() => loading.delete(key));
@@ -204,6 +204,8 @@ export function loadFile(f) {
 }
 /* load the texts of a list of files; returns the ones that turned out to be text */
 export async function ensureTexts(list, onProg, isStale) {
+  for (const f of list)
+    if (f.bytes && needsLoad(f)) loadFile(f); /* a ZIP's files: decoded at once, nothing to download */
   const todo = list.filter(needsLoad);
   let done = 0,
     k = 0;
@@ -261,7 +263,7 @@ export async function importGitHub(full, branch, targetId) {
       truncated: tree.truncated,
     };
     IDB.put(id, tree, 'trees').catch(() => {});
-    addRepo(meta, tree.files, true);
+    addRepo(meta, treeEntries(tree.files));
     toast(
       old && old.sha === g.sha
         ? 'Already up to date'
@@ -292,7 +294,7 @@ export async function openRepo(id) {
         return;
       }
     }
-    build(meta, tree.files, true);
+    build(meta, treeEntries(tree.files));
     route();
     return;
   }
@@ -313,7 +315,7 @@ export async function openRepo(id) {
     delete meta.missing;
     saveRepos();
   }
-  build(meta, fflate.unzipSync(buf));
+  build(meta, zipEntries(fflate.unzipSync(buf)));
   route();
 }
 export async function removeRepo(id) {
@@ -448,7 +450,6 @@ export function openSettings(msg) {
     SECRETS.set('github', $('#gkey').value.trim(), $('#gkeyr').checked);
     closeAdd();
     toast('Settings saved');
-    if (cur && prefs.md === 'translate') route();
   };
   $('#sclr').onclick = () => {
     SECRETS.set('anthropic', '');
