@@ -16,39 +16,24 @@ import {
 } from './core.js';
 import { navGo, route } from './route.js';
 import { rethemeMermaid } from './views.js';
-import { closePop, onCodeTap, pop } from './code.js';
 import { openFinder } from './finder.js';
+/* the theme button or the system theme changed: repaint, and redraw diagrams if the theme in effect changed */
+let shownTheme = effTheme();
+function themeChanged() {
+  paintTheme();
+  if (effTheme() === shownTheme) return;
+  shownTheme = effTheme();
+  rethemeMermaid();
+}
 $('#th').addEventListener('click', () => {
-  const before = effTheme();
   prefs.theme = nextTheme();
   savePrefs();
   applyTheme();
-  paintTheme();
+  themeChanged();
   toast('Theme: ' + TNAME[curTheme()] + (curTheme() === 'auto' ? ` (following system: ${effTheme()})` : ''));
-  if (effTheme() !== before) rethemeMermaid();
 });
 paintTheme();
-matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
-  paintTheme();
-  if (curTheme() === 'auto') rethemeMermaid();
-});
-main.addEventListener('click', onCodeTap);
-document.addEventListener(
-  'pointerdown',
-  e => {
-    const p = pop();
-    if (p && !p.hidden && !p.contains(e.target) && !e.target.closest('#body .lines .t')) closePop();
-  },
-  true,
-);
-addEventListener(
-  'scroll',
-  () => {
-    const p = pop();
-    if (p && !p.hidden && p.querySelector('.pl:empty')) closePop();
-  },
-  { passive: true },
-);
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', themeChanged);
 $('#sb').addEventListener('click', openFinder);
 $('#nb').addEventListener('click', () => navGo(-1));
 $('#nf').addEventListener('click', () => navGo(1));

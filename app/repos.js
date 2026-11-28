@@ -26,11 +26,14 @@ import { enter, libView, route, toLib } from './route.js';
 import { diagHtml, paintDiag } from './diag.js';
 /* ZIPs that could not be saved on the device: their only copy until the app is closed */
 const mem = new Map();
-/* a ZIP's files as entries, without the top folder that GitHub's ZIPs wrap everything in */
+/* a ZIP's files as entries, without the top folder that GitHub's ZIPs wrap everything in; top: that folder or '' */
 function zipEntries(files) {
   const keys = Object.keys(files).filter(p => !p.endsWith('/')),
     top = commonTop(keys);
-  return keys.map(p => ({ path: top ? p.slice(top.length + 1) : p, size: files[p].length, bytes: files[p] }));
+  return {
+    top,
+    entries: keys.map(p => ({ path: top ? p.slice(top.length + 1) : p, size: files[p].length, bytes: files[p] })),
+  };
 }
 /* a GitHub file list, as saved on the device: [path, size] */
 const treeEntries = files => files.map(([path, size]) => ({ path, size }));
@@ -53,7 +56,6 @@ function build(meta, entries) {
     d.dirs.sort((a, b) => cmp(RD.dirs[a].name, RD.dirs[b].name));
     d.files.sort((a, b) => cmp(RD.files[a].name, RD.files[b].name));
   }
-  body.classList.remove('norepo');
 }
 /* put a freshly imported repository first in the library and show it */
 function addRepo(meta, entries) {
@@ -71,11 +73,9 @@ async function importZip(file) {
   try {
     const buf = new Uint8Array(await file.arrayBuffer()),
       files = fflate.unzipSync(buf),
-      keys = Object.keys(files),
-      entries = zipEntries(files);
-    if (!keys.length) throw Error('the ZIP is empty');
+      { top, entries } = zipEntries(files);
+    if (!Object.keys(files).length) throw Error('the ZIP is empty');
     const tgt = addTarget && REPOS.find(r => r.id === addTarget),
-      top = commonTop(keys),
       full = cleanFull($('#own')?.value) || (tgt ? tgt.full : '');
     const same = !tgt && full && REPOS.find(r => r.full && r.full.toLowerCase() === full.toLowerCase()),
       old = tgt || same,
@@ -120,10 +120,11 @@ const ghHeaders = () => {
   if (t) h.Authorization = 'Bearer ' + t;
   return h;
 };
-async function ghApi(path) {
+/* fetch from GitHub; failures become messages that say what to do */
+async function ghFetch(url, init) {
   let r;
   try {
-    r = await fetch('https://api.github.com' + path, { headers: ghHeaders(), cache: 'no-store' });
+    r = await fetch(url, init);
   } catch (e) {
     throw Error('Could not reach GitHub (' + e.message + ')');
   }
@@ -143,8 +144,10 @@ async function ghApi(path) {
             : m || 'GitHub API error ' + r.status,
     );
   }
-  return r.json();
+  return r;
 }
+const ghApi = async path =>
+  (await ghFetch('https://api.github.com' + path, { headers: ghHeaders(), cache: 'no-store' })).json();
 async function ghResolve(full, branch) {
   /* commits/HEAD is the default branch, so both requests can go out together */
   const [info, c] = await Promise.all([
@@ -161,7 +164,8 @@ async function ghTree(full, sha) {
     truncated: !!t.truncated,
   };
 }
-const fileKey = f => `${R.full}@${R.sha}:${f.path}`;
+/* downloaded GitHub files are saved per repository and commit */
+const fileKey = (r, path) => `${r.full}@${r.sha}:${path}`;
 export const needsLoad = f => f && ((f.kind === 't' && f.text == null) || (f.kind === 'i' && !f.bytes));
 /* keep an image's bytes, or a text's text (a NUL byte makes it binary) */
 function settle(f, b) {
@@ -178,23 +182,21 @@ export function loadFile(f) {
     settle(f, f.bytes); /* a ZIP's file */
     return Promise.resolve();
   }
-  const key = fileKey(f);
+  const repo = R,
+    key = fileKey(repo, f.path);
   if (loading.has(key)) return loading.get(key);
-  const repo = R;
   const p = (async () => {
     let b = null;
     try {
       b = await IDB.get(key, 'files');
     } catch (e) {}
     if (!b) {
-      const tok = SECRETS.get('github');
-      let r;
-      if (tok || repo.priv)
-        r = await fetch(`https://api.github.com/repos/${repo.full}/contents/${encPath(f.path)}?ref=${repo.sha}`, {
-          headers: { ...ghHeaders(), Accept: 'application/vnd.github.raw' },
-        });
-      else r = await fetch(`https://raw.githubusercontent.com/${repo.full}/${repo.sha}/${encPath(f.path)}`);
-      if (!r.ok) throw Error('HTTP ' + r.status);
+      const r =
+        SECRETS.get('github') || repo.priv
+          ? await ghFetch(`https://api.github.com/repos/${repo.full}/contents/${encPath(f.path)}?ref=${repo.sha}`, {
+              headers: { ...ghHeaders(), Accept: 'application/vnd.github.raw' },
+            })
+          : await ghFetch(`https://raw.githubusercontent.com/${repo.full}/${repo.sha}/${encPath(f.path)}`);
       b = new Uint8Array(await r.arrayBuffer());
       IDB.put(key, b, 'files').catch(() => {});
     }
@@ -211,7 +213,6 @@ export async function ensureTexts(list, onProg, isStale) {
   const todo = list.filter(needsLoad);
   let done = 0,
     k = 0;
-  if (!todo.length) return list;
   const worker = async () => {
     while (k < todo.length) {
       if (isStale && isStale()) return;
@@ -278,7 +279,7 @@ export async function importGitHub(full, branch, targetId) {
     if (!st) toast(e.message);
   }
 }
-const purgeFiles = r => IDB.delPrefix(`${r.full}@${r.sha}:`, 'files').catch(() => {});
+const purgeFiles = r => IDB.delPrefix(fileKey(r, ''), 'files').catch(() => {});
 export async function openRepo(id) {
   const meta = REPOS.find(r => r.id === id);
   main.innerHTML = '<p class="note">Opening…</p>';
@@ -317,7 +318,7 @@ export async function openRepo(id) {
     delete meta.missing;
     saveRepos();
   }
-  build(meta, zipEntries(fflate.unzipSync(buf)));
+  build(meta, zipEntries(fflate.unzipSync(buf)).entries);
   route();
 }
 export async function removeRepo(id) {
@@ -334,10 +335,7 @@ export async function removeRepo(id) {
     purgeFiles(rr);
   }
   setRepos(REPOS.filter(r => r.id !== id));
-  if (R && R.id === id) {
-    setRepo(null);
-    body.classList.add('norepo');
-  }
+  if (R && R.id === id) setRepo(null);
   if (location.hash === '#lib' || !R) toLib();
 }
 const pend = new Set();
@@ -350,16 +348,14 @@ function confirmDel(id) {
 }
 
 const BAD_FULL = 'Enter it as owner/repo or a GitHub URL.';
-const addFormHtml = msg => {
-  const last = LS.get('gv-own', { full: '', br: '' });
-  return `
+/* last: the repository and branch to fill in, by default the ones typed last */
+const addFormHtml = (msg, last = LS.get('gv-own', { full: '', br: '' })) => `
   <p>Open a repository straight from GitHub. Files are downloaded as you open them and kept on this device. Private repositories need a GitHub token in Settings.</p>
   <div class="field"><label for="own">Repository</label><div class="two"><input id="own" class="txt" placeholder="owner/repo or GitHub URL" autocapitalize="off" spellcheck="false" value="${esc(last.full)}"><input id="br" class="txt" placeholder="Branch (default if empty)" autocapitalize="off" spellcheck="false" value="${esc(last.br)}"></div></div>
   <div class="acts"><button id="ghopen" class="btn pri">Open from GitHub</button></div>
   <details class="zipalt"><summary>Or import a ZIP</summary><p class="hint">Useful when GitHub's API limit is reached or for repositories elsewhere.</p>
   <div class="acts"><a id="dl" class="btn" target="_blank" rel="noopener">Download ZIP ↗</a><button id="pick" class="btn">Choose downloaded ZIP</button></div></details>
   <p id="impst" class="meta" role="status">${esc(msg || '')}</p>`;
-};
 function bindAddForm() {
   const own = $('#own'),
     br = $('#br'),
@@ -406,12 +402,15 @@ function sheet(kind, title, html) {
 }
 export function openAdd(r = null) {
   addTarget = r ? r.id : null;
-  LS.set('gv-own', { full: (r && r.full) || '', br: (r && r.branch) || '' });
   if (!REPOS.length) {
     location.hash = 'lib';
     return;
   }
-  sheet(r ? 'UPDATE' : 'ADD', r ? 'Update ' + r.name : 'Add a repository', addFormHtml());
+  sheet(
+    r ? 'UPDATE' : 'ADD',
+    r ? 'Update ' + r.name : 'Add a repository',
+    addFormHtml('', { full: r?.full || '', br: r?.branch || '' }),
+  );
   bindAddForm();
   if (!r) {
     $('#own').focus();
@@ -445,7 +444,7 @@ export function openSettings(msg) {
     `${msg ? `<p class="meta">${esc(msg)}</p>` : ''}
   ${row('skey', 'anthropic', 'Anthropic API key (for translation)', 'sk-ant-…', 'Create one at console.anthropic.com → API keys. A key just for this app with a spending limit is safest. It is sent only to api.anthropic.com from this browser; usage is billed to that key.')}
   ${row('gkey', 'github', 'GitHub token (optional)', 'github_pat_…', 'A fine-grained token with read-only “Contents” access. Needed for private repositories and raises the API limit from 60 to 5,000 requests an hour. Sent only to api.github.com.')}
-  <div class="acts"><button id="ssave" class="btn pri">Save</button><button id="sclr" class="btn">Remove both</button></div><p id="sst" class="meta" role="status"></p>`,
+  <div class="acts"><button id="ssave" class="btn pri">Save</button><button id="sclr" class="btn">Remove both</button></div>`,
   );
   /* set the saved keys as properties, never as value="…" attributes, so no CSS selector can match them */
   $('#skey').value = SECRETS.get('anthropic');
@@ -464,7 +463,7 @@ export function openSettings(msg) {
   };
   (SECRETS.get('anthropic') ? $('#gkey') : $('#skey')).focus();
 }
-export const closeAdd = () => closeLayer($('#addsheet'));
+const closeAdd = () => closeLayer($('#addsheet'));
 export function showLibrary(msg) {
   libView();
   if (!R) $('#tree').innerHTML = '';

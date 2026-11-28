@@ -65,7 +65,7 @@ export const MODELS = [
 ];
 export const curModel = () => MODELS.find(m => m[0] === prefs.model) || MODELS[1];
 export const prefs = Object.assign(
-  { wrap: false, fs: 14, md: 'preview', effort: 'medium', model: 'claude-sonnet-5-5' },
+  { wrap: false, fs: 14, md: 'preview', effort: 'medium', model: MODELS[1][0], lang: 'ja' },
   LS.get('gv-prefs', {}),
 );
 export const savePrefs = () => LS.set('gv-prefs', prefs);
@@ -74,8 +74,8 @@ export const applyFs = () => root.style.setProperty('--fs', prefs.fs + 'px');
 applyFs();
 export const effTheme = () =>
   root.dataset.userTheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-export const THEMES = ['auto', 'light', 'dark'],
-  TNAME = { auto: 'Auto', light: 'Light', dark: 'Dark' },
+const THEMES = ['auto', 'light', 'dark'];
+export const TNAME = { auto: 'Auto', light: 'Light', dark: 'Dark' },
   TICON = { auto: '#i-auto', light: '#i-sun', dark: '#i-moon' };
 export const curTheme = () => (THEMES.includes(prefs.theme) ? prefs.theme : 'auto');
 export const nextTheme = () => THEMES[(THEMES.indexOf(curTheme()) + 1) % THEMES.length];
@@ -180,7 +180,6 @@ export const IDB = {
 const UTF8 = new TextDecoder('utf-8');
 /* let the browser paint and handle input during a long loop */
 export const tick = () => new Promise(r => setTimeout(r));
-/* a file's text, or null when its first 8000 bytes hold a NUL (binary) */
 /* a NUL byte in the first 8000 bytes means binary */
 export const isBinary = b => b.subarray(0, 8000).includes(0);
 /* a file's text, or null when it is binary */

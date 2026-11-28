@@ -87,8 +87,16 @@ export function langOf(name) {
   const l = name.toLowerCase();
   return hlLang(l.startsWith('dockerfile.') || l.endsWith('.dockerfile') ? 'dockerfile' : NAMED[l]?.[0] || extOf(l));
 }
+export const hasLang = n => !!(window.hljs && hljs.getLanguage(n));
+/* text highlighted as language n, or null when highlight.js fails */
+export function highlight(text, n) {
+  try {
+    return hljs.highlight(text, { language: n, ignoreIllegals: true }).value;
+  } catch (e) {
+    return null;
+  }
+}
 /* resolves true once highlight.js knows language n */
-const hasLang = n => !!(window.hljs && hljs.getLanguage(n));
 export const loadLang = n =>
   hasLang(n)
     ? Promise.resolve(true)

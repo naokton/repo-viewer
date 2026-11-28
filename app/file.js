@@ -1,10 +1,10 @@
 // Repo Viewer: File view: source, Markdown preview, translation, image.
-import { $, LS, applyFs, body, copy, esc, fmt, main, parent, prefs, savePrefs } from './core.js';
-import { isMd, langOf, loadLang } from './types.js';
-import { R, blobUrl, ghLink, navPush, setView } from './state.js';
+import { $, applyFs, body, copy, esc, fmt, main, parent, prefs, savePrefs } from './core.js';
+import { hasLang, highlight, isMd, langOf, loadLang } from './types.js';
+import { blobUrl, ghLink, navPush, setView } from './state.js';
 import { navPaint, setCrumbs } from './route.js';
 import { loadFile, needsLoad } from './repos.js';
-import { expandTo, renderMd, renderTree, splitLines } from './views.js';
+import { expandTo, pushRecent, renderMd, renderTree, splitLines } from './views.js';
 import { markLine, setupOutline } from './code.js';
 import { trView } from './translate.js';
 /* signal: aborts when the next view starts; o: see route(), plus line: the line the address points at */
@@ -26,12 +26,12 @@ export async function showFile(f, signal, o = {}) {
   navPaint();
   expandTo(parent(f.path));
   renderTree();
-  LS.set('gv-r-' + R.id, [f.path, ...LS.get('gv-r-' + R.id, []).filter(p => p !== f.path)].slice(0, 10));
-  const md = isMd(f.path) && f.kind === 't',
-    t = f.kind === 't';
+  pushRecent(f);
+  const t = f.kind === 't',
+    md = t && isMd(f.path);
   const lines = t ? f.text.split('\n').length - (f.text.endsWith('\n') ? 1 : 0) : 0;
   main.innerHTML = `
-  <div class="tools">${md ? `<span class="seg" role="group" aria-label="View"><button data-v="preview">Preview</button><button data-v="source">Source</button><button data-v="translate">Translate</button></span>` : ''}${t ? `<button id="bol" aria-pressed="false">Outline</button>` : ''}${t ? `<button id="bw" aria-pressed="${prefs.wrap}">Wrap</button><button id="bm" aria-label="Smaller text">A−</button><button id="bp" aria-label="Larger text">A+</button><button id="bc">Copy</button>` : ''}<button id="bpath">Path</button>${ghLink(f.path, 'GitHub')}<span class="tm">${t ? lines.toLocaleString() + ' lines · ' : ''}${fmt(f.size)}</span></div><div class="fv"><div id="body"></div><nav id="ol" aria-label="Outline"></nav></div>`;
+  <div class="tools">${md ? `<span class="seg" role="group" aria-label="View"><button data-v="preview">Preview</button><button data-v="source">Source</button><button data-v="translate">Translate</button></span>` : ''}${t ? `<button id="bol" aria-pressed="false">Outline</button><button id="bw" aria-pressed="${prefs.wrap}">Wrap</button><button id="bm" aria-label="Smaller text">A−</button><button id="bp" aria-label="Larger text">A+</button><button id="bc">Copy</button>` : ''}<button id="bpath">Path</button>${ghLink(f.path, 'GitHub')}<span class="tm">${t ? lines.toLocaleString() + ' lines · ' : ''}${fmt(f.size)}</span></div><div class="fv"><div id="body"></div><nav id="ol" aria-label="Outline"></nav></div>`;
   const bd = $('#body');
   $('#bpath').addEventListener('click', () => copy(f.path, 'Path copied'));
   body.classList.remove('prose');
@@ -85,7 +85,7 @@ export async function showFile(f, signal, o = {}) {
     }
     const lang = langOf(f.name),
       big = f.text.length >= 300000;
-    if (lang && !big && !hljs.getLanguage(lang) && !f._lf) {
+    if (lang && !big && !hasLang(lang) && !f._lf) {
       bd.innerHTML = '<p class="note">Loading…</p>';
       loadLang(lang).then(() => {
         f._lf = 1;
@@ -93,13 +93,7 @@ export async function showFile(f, signal, o = {}) {
       });
       return;
     }
-    let html;
-    try {
-      html = lang && !big ? hljs.highlight(f.text, { language: lang, ignoreIllegals: true }).value : esc(f.text);
-    } catch (e) {
-      html = esc(f.text);
-    }
-    const rows = splitLines(html);
+    const rows = splitLines((lang && !big && highlight(f.text, lang)) || esc(f.text));
     if (f.text.endsWith('\n') && rows.length > 1) rows.pop();
     bd.innerHTML = `<div class="code${prefs.wrap ? ' wrapped' : ''}"><div class="lines hljs">${rows.map((l, k) => `<span class="n">${k + 1}</span><span class="t">${l}</span>`).join('')}</div></div>`;
     if (line) {

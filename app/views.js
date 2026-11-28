@@ -1,6 +1,6 @@
 // Repo Viewer: Library, file tree, folder view, Markdown and Mermaid.
 import { $, LS, body, decUri, esc, fmt, ic, loadScript, main, parent, resolve, splitFm } from './core.js';
-import { hlLang, icon, loadLang } from './types.js';
+import { hasLang, highlight, hlLang, icon, loadLang } from './types.js';
 import { R, RD, blobUrl, cur, curDir, dH, fH, gh, ghLink, setView } from './state.js';
 import { setCrumbs } from './route.js';
 import { loadFile, needsLoad } from './repos.js';
@@ -33,10 +33,14 @@ export function expandTo(p) {
     p = parent(p);
   }
 }
+/* the repository's last 10 opened files, newest first */
+const recentKey = () => 'gv-r-' + R.id;
 export const recent = () =>
-  LS.get('gv-r-' + R.id, [])
+  LS.get(recentKey(), [])
     .map(p => RD.byPath.get(p))
     .filter(Boolean);
+export const pushRecent = f =>
+  LS.set(recentKey(), [f.path, ...LS.get(recentKey(), []).filter(p => p !== f.path)].slice(0, 10));
 
 export function showDir(d, signal) {
   body.classList.add('prose');
@@ -178,12 +182,12 @@ export function renderMd(el, text, path) {
       if (!g) return;
       const hl = () => {
         if (!c.isConnected) return;
-        try {
-          c.innerHTML = hljs.highlight(c.textContent, { language: g, ignoreIllegals: true }).value;
-          c.classList.add('hljs');
-        } catch (e) {}
+        const html = highlight(c.textContent, g);
+        if (html == null) return;
+        c.innerHTML = html;
+        c.classList.add('hljs');
       };
-      if (hljs.getLanguage(g)) hl();
+      if (hasLang(g)) hl();
       else loadLang(g).then(ok => ok && hl());
     });
 }
