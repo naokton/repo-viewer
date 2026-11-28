@@ -1,5 +1,5 @@
 // Repo Viewer service worker: network first, cached copy when offline.
-const CACHE='rv-a537d00b29';
+const CACHE='rv-826ae82e01';
 const SHELL=['./','index.html','manifest.webmanifest','lib/fflate.js','lib/marked.js','lib/purify.js','lib/highlight.min.js','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
