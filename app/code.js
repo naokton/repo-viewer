@@ -271,6 +271,30 @@ export function markLine(line) {
   return n;
 }
 const MD_HEADS = '#body .md :is(h1,h2,h3,h4,h5,h6)';
+/* the heading on the page for each outline item of a Markdown file, or null. The outline comes from the source,
+   whose headings the page does not always show one for one (an HTML <h1> logo, a heading inside a quote or list,
+   a translation), so when the counts differ, items are matched to headings of the same level and text, in order */
+let mdEls = null;
+const normHead = s => s.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+function mdHeadEls() {
+  const hs = [...main.querySelectorAll(MD_HEADS)];
+  if (mdEls && mdEls.items === OL && mdEls.n === hs.length && mdEls.first === hs[0]) return mdEls.els;
+  let j = 0;
+  const els =
+    hs.length === OL.length
+      ? hs
+      : OL.map(it => {
+          const want = normHead(it.name);
+          for (let x = j; x < hs.length; x++)
+            if (hs[x].localName === it.kind && normHead(hs[x].textContent) === want) {
+              j = x + 1;
+              return hs[x];
+            }
+          return null;
+        });
+  mdEls = { items: OL, n: hs.length, first: hs[0], els };
+  return els;
+}
 function olJump(it) {
   const top = y =>
     scrollTo({
@@ -282,16 +306,14 @@ function olJump(it) {
     if (n) top(n.getBoundingClientRect().top);
     return;
   }
-  if (it.hi != null) {
-    const h = main.querySelectorAll(MD_HEADS)[it.hi];
-    if (h) top(h.getBoundingClientRect().top - 6);
-  }
+  const h = it.hi != null && mdHeadEls()[it.hi];
+  if (h) top(h.getBoundingClientRect().top - 6);
 }
 function olTargets() {
   if (!OL) return [];
   const g = main.querySelector('#body .lines');
   if (g) return OL.map(it => lineEl(g, it.line));
-  const hs = [...main.querySelectorAll(MD_HEADS)];
+  const hs = mdHeadEls();
   return OL.map(it => (it.hi != null ? hs[it.hi] : null));
 }
 function olSpy() {
