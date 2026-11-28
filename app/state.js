@@ -49,11 +49,12 @@ const rKey = r => (r.kind === 'gh' ? r.id.replace('#', '@') : r.id),
   rSrc = r => (r.kind === 'gh' ? 'gh' : 'zip');
 export const rH = (r, p = '', dir = true) =>
   '#' + rSrc(r) + '/' + encP(rKey(r) + (p ? '/' + p : '')) + (dir ? '/' : '');
-export const fH = f => f.h || (f.h = rH(R, f.path, false)),
+/* a file's address, ending in ":<line>" to point at a line (a ":" in a name is always encoded) */
+export const fH = (f, line) => (f.h ||= rH(R, f.path, false)) + (line ? ':' + line : ''),
   dH = p => rH(R, p);
-/* a hash names a repository already in the library ({r,p}), or a source and an unknown name ({src,s}) */
+/* a hash names a repository already in the library ({r, p, line}), or a source and an unknown name ({src, s}) */
 export function parseHash(h) {
-  const m = /^(gh|zip)\/(.+)$/.exec(h || '');
+  const m = /^(gh|zip)\/(.+?)(?::(\d+))?$/.exec(h || '');
   if (!m) return null;
   const s = decUri(m[2]);
   const lo = s.toLowerCase();
@@ -66,14 +67,14 @@ export function parseHash(h) {
       n = k.length;
     }
   }
-  return r ? { r, p: s.slice(n + 1).replace(/\/+$/, '') } : { src: m[1], s };
+  return r ? { r, p: s.slice(n + 1).replace(/\/+$/, ''), line: +m[3] || 0 } : { src: m[1], s };
 }
 export const saveRepos = () => LS.set('gv-repos', REPOS);
-export function navPush(p, force) {
+export function navPush(p, line) {
   const t = NAV.s[NAV.i];
-  if (t && t.p === p && !force) return;
+  if (t && t.p === p && t.line === line) return;
   NAV.s = NAV.s.slice(0, NAV.i + 1);
-  NAV.s.push({ p });
+  NAV.s.push({ p, line });
   if (NAV.s.length > 100) NAV.s.shift();
   NAV.i = NAV.s.length - 1;
 }

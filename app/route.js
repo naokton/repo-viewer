@@ -1,15 +1,15 @@
 // Repo Viewer: Routing: the address decides what is shown.
 import { $, body, cleanFull, copy, esc, main, toast } from './core.js';
-import { NAV, R, RD, REPOS, cur, dH, fH, navSaveY, navTarget, parseHash, rH, setView } from './state.js';
+import { NAV, R, RD, REPOS, dH, fH, navSaveY, navTarget, parseHash, rH, setView } from './state.js';
 import { importGitHub, openAdd, openRepo, openSettings, removeRepo, showLibrary } from './repos.js';
 import { renderTree, showDir } from './views.js';
 import { clearOL, closePop } from './code.js';
 import { showFile } from './file.js';
 import { diagText } from './diag.js';
-/* o: what to do once a file is shown: { line: highlight and scroll to it, y: restore this scroll position,
-   push: false when moving through Back/Forward, which must not add a history entry } */
+/* o: { y: restore this scroll position, push: false when moving through Back/Forward, which saved the position
+   and must not add a history entry }. A file's line to highlight comes from the address. */
 export function route(o = {}) {
-  navSaveY();
+  if (o.push !== false) navSaveY();
   const signal = beginView(),
     h = location.hash.slice(1),
     L = parseHash(h);
@@ -26,12 +26,11 @@ export function route(o = {}) {
   } else {
     const f = RD.byPath.get(L.p),
       d = f ? '' : RD.dirIdx.has(L.p) ? L.p : '',
-      c = f ? fH(f) : dH(d);
+      c = f ? fH(f, L.line) : dH(d);
     if (location.hash !== c)
       history.replaceState(null, '', c); /* one canonical address per page: right prefix, case and slash */
-    f ? showFile(f, signal, o) : showDir(RD.dirs[RD.dirIdx.get(d)], signal);
+    f ? showFile(f, signal, { ...o, line: L.line }) : showDir(RD.dirs[RD.dirIdx.get(d)], signal);
   }
-  if (!o.line) window.scrollTo(0, 0);
 }
 let view = new AbortController();
 /* end the view on screen (its downloads, translation, outline and popup) and start the next one;
@@ -43,7 +42,13 @@ function beginView() {
   clearOL();
   body.classList.remove('nav', 'lib');
   $('#tb').disabled = $('#sb').disabled = false;
+  window.scrollTo(0, 0); /* a file then scrolls to its line, or Back/Forward to the saved position */
   return view.signal;
+}
+/* go to an address; the one already shown is drawn again, to show its line or its top again */
+export function goTo(h) {
+  if (location.hash === h) route();
+  else location.hash = h;
 }
 /* a GitHub address for a repository that is not in the library: offer to open it from GitHub */
 function showGhOffer(L) {
@@ -160,13 +165,7 @@ export function navGo(d) {
     f = e && RD.byPath.get(e.p);
   if (!f || $(d < 0 ? '#nb' : '#nf').disabled) return;
   navSaveY();
-  closePop();
   NAV.i = j;
-  if (cur === f) {
-    scrollTo(0, e.y || 0);
-    navPaint();
-    return;
-  }
-  history.replaceState(null, '', fH(f));
+  history.replaceState(null, '', fH(f, e.line));
   route({ y: e.y ?? null, push: false });
 }

@@ -1,8 +1,8 @@
 // Repo Viewer: Go to definition, outline column, syntax highlighting languages.
 import { $, body, esc, main, parent, prefs, resolve, savePrefs, tick } from './core.js';
 import { isMd } from './types.js';
-import { R, RD, cur, fH, navPush, navSaveY } from './state.js';
-import { navPaint, route } from './route.js';
+import { R, RD, cur, fH } from './state.js';
+import { goTo } from './route.js';
 import { ensureTexts } from './repos.js';
 import { FAMILIES, buildOutline, olFamily } from './outline.js';
 import { openRefs } from './finder.js';
@@ -230,15 +230,7 @@ function openPop(word, line, rect, rg) {
 }
 function gotoDef(d) {
   closePop();
-  navSaveY();
-  if (d.f === cur) {
-    navPush(d.f.path, true);
-    olJump({ line: d.line });
-    navPaint();
-    return;
-  }
-  history.pushState(null, '', fH(d.f));
-  route({ line: d.line });
+  goTo(fH(d.f, d.line));
 }
 /* the outline of the file shown, and the pending scroll-spy frame */
 let OL = null,

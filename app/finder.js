@@ -1,7 +1,7 @@
 // Repo Viewer: Search: file names and contents.
 import { $, body, esc, extOf, parent, tick } from './core.js';
 import { R, RD, cur, fH } from './state.js';
-import { route } from './route.js';
+import { goTo } from './route.js';
 import { ensureTexts } from './repos.js';
 import { recent } from './views.js';
 import { FAMILIES, olFamily } from './outline.js';
@@ -38,8 +38,8 @@ function setMode(m) {
   q.focus();
   search();
 }
-const item = (f, extra = '', inner = '') =>
-  `<li><a href="${fH(f)}"${extra}><b>${esc(f.name)}</b><small>${esc(parent(f.path) || '/')}</small>${inner}</a></li>`;
+const item = (f, line = 0, inner = '') =>
+  `<li><a href="${fH(f, line)}"><b>${esc(f.name)}</b><small>${esc(parent(f.path) || '/')}</small>${inner}</a></li>`;
 function paint(html) {
   res.innerHTML = html;
   sel = 0;
@@ -133,7 +133,7 @@ async function textSearch() {
           j = k - a;
         return item(
           f,
-          ` data-line="${ln}"`,
+          ln,
           `<code>${ln}: ${esc(seg.slice(0, j).trimStart())}<mark>${esc(seg.slice(j, j + lo.length))}</mark>${esc(seg.slice(j + lo.length))}</code>`,
         );
       })
@@ -154,18 +154,14 @@ $('#fw').addEventListener('click', () => {
   q.focus();
   search();
 });
+/* results are links (a content hit's address ends in its line); a click goes through goTo(), so a hit for the
+   address already shown shows it again; a modified click opens a new tab */
 res.addEventListener('click', e => {
   const a = e.target.closest('a');
-  if (!a || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; /* let the browser open new tabs */
-  const href = a.getAttribute('href'),
-    line = +a.dataset.line || 0;
+  if (!a || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
   closeFinder();
-  /* a content hit carries its line; a file-name hit to the page already shown still reloads it */
-  if (line || location.hash === href) {
-    e.preventDefault();
-    if (location.hash !== href) history.pushState(null, '', href);
-    route({ line });
-  }
+  goTo(a.getAttribute('href'));
 });
 q.addEventListener('keydown', e => {
   const as = [...res.querySelectorAll('a')];
