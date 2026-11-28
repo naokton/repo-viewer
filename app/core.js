@@ -182,12 +182,10 @@ const repoData = () => ({
   index: null,
 });
 let RD = repoData();
-let pendingY = null,
-  curDir = null,
+let curDir = null,
   REPOS = LS.get('gv-repos', []),
   R = null,
   cur = null,
-  pendingLine = 0,
   mem = new Map(); /* ZIPs that could not be saved on the device: their only copy until the app is closed */
 const MIME = {
   png: 'image/png',
@@ -329,12 +327,8 @@ function setCrumbs(path, isFile) {
   w.scrollLeft = w.scrollWidth;
   navPaint();
 }
-let NAV = { s: [], i: -1, move: false };
+let NAV = { s: [], i: -1 };
 function navPush(p, force) {
-  if (NAV.move) {
-    NAV.move = false;
-    return;
-  }
   const t = NAV.s[NAV.i];
   if (t && t.p === p && !force) return;
   NAV.s = NAV.s.slice(0, NAV.i + 1);
@@ -368,11 +362,8 @@ function navGo(d) {
     navPaint();
     return;
   }
-  NAV.move = true;
-  pendingLine = 0;
-  pendingY = e.y ?? null;
   history.replaceState(null, '', fH(f));
-  route();
+  route({ y: e.y ?? null, push: false });
 }
 function toast(t) {
   const e = $('#toast');

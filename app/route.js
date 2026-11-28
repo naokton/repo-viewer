@@ -1,10 +1,11 @@
 // Repo Viewer: Routing: the address decides what is shown.
-function route() {
+/* o: what to do once a file is shown: { line: highlight and scroll to it, y: restore this scroll position,
+   push: false when moving through Back/Forward, which must not add a history entry } */
+function route(o = {}) {
   navSaveY();
   closePop();
   body.classList.remove('nav');
   const h = location.hash.slice(1),
-    keep = pendingLine,
     L = parseHash(h);
   body.classList.remove('lib');
   $('#tb').disabled = $('#sb').disabled = false;
@@ -24,9 +25,9 @@ function route() {
       c = f ? fH(f) : dH(d);
     if (location.hash !== c)
       history.replaceState(null, '', c); /* one canonical address per page: right prefix, case and slash */
-    f ? showFile(f) : showDir(RD.dirs[RD.dirIdx.get(d)]);
+    f ? showFile(f, o) : showDir(RD.dirs[RD.dirIdx.get(d)]);
   }
-  if (!keep) window.scrollTo(0, 0);
+  if (!o.line) window.scrollTo(0, 0);
 }
 /* a GitHub address for a repository that is not in the library: offer to open it from GitHub */
 function showGhOffer(L) {
@@ -40,7 +41,7 @@ function showGhOffer(L) {
   <div class="acts"><button id="ghgo" class="btn pri" data-act="ghopen" data-full="${esc(full)}" data-br="${esc(br)}">Open from GitHub</button><a class="btn" href="#lib">Library</a></div><p id="impst" class="meta" role="status"></p></section>`;
   return true;
 }
-addEventListener('hashchange', route);
+addEventListener('hashchange', () => route());
 /* buttons in the main view carry data-act="<name>"; one listener runs ACTIONS[name](button), so redraws need no rebinding */
 const ACTIONS = {
   settings: () => openSettings(),

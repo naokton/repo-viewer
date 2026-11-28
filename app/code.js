@@ -226,8 +226,8 @@ function gotoDef(d) {
     navPaint();
     return;
   }
-  pendingLine = d.line;
-  location.hash = fH(d.f);
+  history.pushState(null, '', fH(d.f));
+  route({ line: d.line });
 }
 function scopeFor(f) {
   const fam = olFamily(f.name),
