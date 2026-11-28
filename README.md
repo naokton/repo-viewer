@@ -58,4 +58,5 @@ npm test                                 # browser smoke test; GitHub and Anthro
 npm run format                           # Prettier for app/, tests/ and sw.js
 ```
 
-The smoke test and `npm run format:check` run on every pull request.
+The smoke test, `npm run format:check` and a [zizmor](https://docs.zizmor.sh/) audit of the workflows run on every pull
+request. Dependabot proposes updates to the pinned actions and tools weekly.
