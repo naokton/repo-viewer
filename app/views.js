@@ -1,0 +1,80 @@
+// Repo Viewer: Library, file tree, folder view, Markdown and Mermaid.
+/* ---------- views ---------- */
+function renderTree(){
+  const sub=d=>d.dirs.map(j=>{const c=RD.dirs[j],o=RD.open.has(c.path);return `<li><div class="dr${curDir===c.path?' on':''}"><button class="tg" data-d="${j}" aria-expanded="${o}" aria-label="${o?'Collapse':'Expand'} ${esc(c.name)}">${ic(o?'i-down':'i-chev')}</button><a href="${dH(RD.dirs[j].path)}">${ic('i-dir','dirc')}<span>${esc(c.name)}</span></a></div>${o?`<ul>${sub(c)}</ul>`:''}</li>`}).join('')
+    +d.files.map(i=>`<li><a href="${fH(RD.files[i])}" class="${cur&&cur.i===i?'on':''}">${ic(icon(RD.files[i]))}<span>${esc(RD.files[i].name)}</span></a></li>`).join('');
+  $('#tree').innerHTML=sub(RD.dirs[0]);
+  const on=$('#tree a.on')||$('#tree .dr.on'),s=$('#side');if(on&&(on.offsetTop<s.scrollTop||on.offsetTop>s.scrollTop+s.clientHeight-40))s.scrollTop=on.offsetTop-s.clientHeight/2;
+}
+
+function expandTo(p){while(p){RD.open.add(p);p=parent(p)}}
+const recent=()=>LS.get('gv-r-'+R.id,[]).map(p=>RD.byPath.get(p)).filter(Boolean);
+
+function showDir(d){
+  clearOL();
+  body.classList.add('prose');
+  cur=null;curDir=d.path;expandTo(d.path);renderTree();
+  const rows=d.dirs.map(j=>`<li><a href="${dH(RD.dirs[j].path)}">${ic('i-dir','dirc')}<span class="nm">${esc(RD.dirs[j].name)}</span></a></li>`).join('')+d.files.map(i=>{const f=RD.files[i];return `<li><a href="${fH(f)}">${ic(icon(f))}<span class="nm">${esc(f.name)}</span><span class="sz">${fmt(f.size)}</span></a></li>`}).join('');
+  let head;
+  if(!d.path){const rec=recent();
+    head=`<section class="card"><h1>${esc(R.name)}</h1><div class="meta">${R.sha?esc(R.sha.slice(0,7))+' · ':''}${RD.files.length.toLocaleString()} file${RD.files.length===1?'':'s'} · ${fmt(R.size)} · imported ${esc(new Date(R.at).toLocaleString('en-US'))}</div>
+    <div class="tools">${R.full?`<a href="${gh('',1)}" target="_blank" rel="noopener">GitHub ↗</a>`:''}<button id="gedit">Update…</button></div>
+    ${rec.length?`<div class="rdh">Recent files</div><div class="chips">${rec.map(f=>`<a href="${fH(f)}" title="${esc(f.path)}">${esc(f.name)}</a>`).join('')}</div>`:''}</section>`}
+  else head=`<div class="meta dm">${d.dirs.length+d.files.length} item${d.dirs.length+d.files.length===1?'':'s'}</div>`;
+  setCrumbs(d.path,false);
+  main.innerHTML=head+`<ul class="list">${rows||'<li class="note">Empty folder</li>'}</ul><div id="rd"></div>`;
+  if(!d.path){
+    $('#gedit').addEventListener('click',()=>openAdd(R));
+  }
+  const rf=d.files.map(i=>RD.files[i]).find(f=>/^readme(\.md|\.markdown)?$/i.test(f.name));
+  if(rf&&rf.kind==='t'){const el=$('#rd');el.innerHTML=`<div class="rdh">${ic('i-md')}${esc(rf.name)}</div><article class="md"></article>`;const go=()=>{if(el.isConnected&&rf.text!=null)renderMd(el.lastChild,rf.text,rf.path)};needsLoad(rf)?loadFile(rf).then(go,()=>{}):go()}
+}
+function renderMd(el,text,path){
+  if(!window.marked||!window.DOMPurify){el.innerHTML=`<pre>${esc(text)}</pre>`;return}
+  let fm='';const m=text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);if(m){fm=m[1];text=text.slice(m[0].length)}
+  el.innerHTML=(fm?`<pre class="fm"><code>${esc(fm)}</code></pre>`:'')+DOMPurify.sanitize(marked.parse(text,{gfm:true}));
+  el.querySelectorAll('blockquote>p:first-child').forEach(p=>{const m=p.firstChild&&p.firstChild.nodeType===3&&p.firstChild.textContent.match(/^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/);if(!m)return;p.firstChild.textContent=p.firstChild.textContent.slice(m[0].length);const b=document.createElement('b');b.className='al';b.textContent=m[1];p.prepend(b);p.closest('blockquote').classList.add('al-'+m[1].toLowerCase())});
+  const dir=parent(path),seen={};
+  el.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach(h=>{let s=h.textContent.trim().toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu,'').replace(/\s/g,'-');if(s in seen)s+='-'+(++seen[s]);else seen[s]=0;h.dataset.anchor=s});
+  el.querySelectorAll('a[href]').forEach(a=>{const href=a.getAttribute('href');
+    if(/^https?:/i.test(href)){a.target='_blank';a.rel='noopener';return}
+    if(href.startsWith('#')){a.addEventListener('click',e=>{e.preventDefault();let k=href.slice(1);try{k=decodeURIComponent(k)}catch(x){}const t=[...el.querySelectorAll('[data-anchor]')].find(h=>h.dataset.anchor===k.toLowerCase());t&&t.scrollIntoView({behavior:'smooth'})});return}
+    if(/^[a-z][a-z0-9+.-]*:/i.test(href))return;
+    const p=resolve(dir,href.split(/[?#]/)[0]),f=RD.byPath.get(p);
+    if(f)a.href=fH(f);else if(RD.dirIdx.has(p))a.href=dH(p);else if(R.full){a.href=gh(p);a.target='_blank';a.rel='noopener'}else a.removeAttribute('href')});
+  for(const img of el.querySelectorAll('img')){const src=img.getAttribute('src')||'';if(src.startsWith('data:'))continue;
+    const f=/^([a-z]+:)?\/\//i.test(src)?null:RD.byPath.get(resolve(dir,src.split(/[?#]/)[0]));
+    if(f&&f.kind==='i'){if(f.bytes)img.src=blobUrl(f);else loadFile(f).then(()=>{if(f.bytes&&img.isConnected)img.src=blobUrl(f)},()=>{});continue}
+    if(/^https:/i.test(src)){img.loading='lazy';img.referrerPolicy='no-referrer';continue}
+    const s=document.createElement(img.closest('a')||!/^https:/i.test(src)?'span':'a');s.className='rimg';s.textContent='image: '+(img.alt||src.split('/').pop()||'external');
+    if(s.tagName==='A'){s.href=src;s.target='_blank';s.rel='noopener'}img.replaceWith(s)}
+  renderMermaid(el);
+  if(window.hljs)el.querySelectorAll('pre code').forEach(c=>{if(c.closest('.fm'))return;const lang=((c.className.match(/language-(\S+)/)||[])[1]||'').toLowerCase();if(!lang||lang==='mermaid')return;
+    const g=hljs.getLanguage(lang)?lang:XLANG[lang];if(!g)return;const hl=()=>{if(!c.isConnected)return;try{c.innerHTML=hljs.highlight(c.textContent,{language:g,ignoreIllegals:true}).value;c.classList.add('hljs')}catch(e){}};
+    if(hljs.getLanguage(g))hl();else loadLang(g).then(ok=>ok&&hl())});
+}
+let mmdP=null,mmdN=0;const mmdCache=new Map();
+function loadMermaid(){if(!mmdP)mmdP=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='lib/mermaid.min.js';sc.onload=()=>window.mermaid?res(window.mermaid):rej(Error('missing'));sc.onerror=()=>{mmdP=null;sc.remove();rej(Error('load failed'))};document.head.appendChild(sc)});return mmdP}
+function themeColors(){const p=document.createElement('span');p.style.display='none';document.body.appendChild(p);const g=v=>{p.style.color=`var(${v})`;return getComputedStyle(p).color};
+  const c={bg:g('--bg'),fg:g('--fg'),strong:g('--strong'),subtle:g('--subtle'),hi:g('--hi'),faded:g('--faded'),salient:g('--salient'),popout:g('--popout')};p.remove();return c}
+function fitBox(sv){try{const b=sv.getBBox();if(!b||b.width<1||b.height<1)return;const p=8,vb=[b.x-p,b.y-p,b.width+2*p,b.height+2*p].map(v=>Math.round(v*10)/10);
+  sv.setAttribute('viewBox',vb.join(' '));sv.removeAttribute('height');sv.setAttribute('width',vb[2]);sv.style.width=vb[2]+'px';sv.style.maxWidth='none'}catch(e){}}
+function spread(d){d.style.marginLeft=d.style.width=''}
+const respread=()=>requestAnimationFrame(()=>document.querySelectorAll('.mmd:not(.fit)').forEach(spread));
+addEventListener('resize',respread);
+async function renderMermaid(el){
+  const blocks=[...el.querySelectorAll('pre>code.language-mermaid')];if(!blocks.length)return;
+  let m;try{m=await loadMermaid()}catch(e){return}
+  try{await Promise.race([Promise.all([document.fonts.load('400 14px "Roboto Mono"'),document.fonts.load('700 14px "Roboto Mono"')]).then(()=>document.fonts.ready),new Promise(r=>setTimeout(r,2500))])}catch(e){}
+  const c=themeColors(),key=JSON.stringify(c);
+  m.initialize({startOnLoad:false,securityLevel:'strict',theme:'base',htmlLabels:false,flowchart:{htmlLabels:false},fontFamily:'Roboto Mono, ui-monospace, monospace',
+    themeVariables:{darkMode:false,background:c.bg,fontSize:'14px',primaryColor:c.hi,primaryTextColor:c.strong,primaryBorderColor:c.salient,lineColor:c.faded,secondaryColor:c.subtle,tertiaryColor:c.bg,textColor:c.fg,mainBkg:c.hi,nodeBorder:c.salient,clusterBkg:c.bg,clusterBorder:c.faded,titleColor:c.strong,edgeLabelBackground:c.bg,
+      actorBkg:c.hi,actorBorder:c.salient,actorTextColor:c.strong,actorLineColor:c.faded,signalColor:c.fg,signalTextColor:c.fg,labelBoxBkgColor:c.subtle,labelBoxBorderColor:c.faded,labelTextColor:c.fg,loopTextColor:c.fg,noteBkgColor:c.subtle,noteTextColor:c.fg,noteBorderColor:c.faded,activationBkgColor:c.subtle,activationBorderColor:c.faded,sequenceNumberColor:c.bg}});
+  for(const code of blocks){const pre=code.parentNode;if(!pre||!pre.isConnected)continue;const src=code.textContent,k=key+'\n'+src;let svg=mmdCache.get(k);
+    if(!svg){const id='mmd'+(++mmdN);try{svg=(await m.render(id,src)).svg;mmdCache.set(k,svg)}catch(e){document.getElementById(id)?.remove();document.getElementById('d'+id)?.remove();
+      if(pre.isConnected&&!pre.previousElementSibling?.classList.contains('mmd-err')){const n=document.createElement('div');n.className='mmd-err';n.textContent='Mermaid: '+String(e&&e.message||e).split('\n')[0];pre.before(n)}continue}}
+    if(!pre.isConnected)continue;const d=document.createElement('div');d.className='mmd fit';d.title='Tap to zoom';d.innerHTML=svg;
+    const sv=d.querySelector('svg');if(sv){const mw=parseFloat(sv.style.maxWidth);if(mw){sv.style.width=mw+'px';sv.style.maxWidth='none'}}
+    d.addEventListener('click',()=>{d.classList.toggle('fit');spread(d)});pre.replaceWith(d);if(sv)fitBox(sv)}
+}
+function splitLines(html){const out=[],st=[],re=/<(\/?)span([^>]*)>/g;for(const line of html.split('\n')){const pre=st.join('');let m;re.lastIndex=0;while((m=re.exec(line)))m[1]?st.pop():st.push(`<span${m[2]}>`);out.push(pre+line+'</span>'.repeat(st.length))}return out}

@@ -1,7 +1,7 @@
 # Repo Viewer
 
 A fast, offline-capable reader for GitHub repositories and Markdown, made for iPad and phones.
-It is one static page (`index.html`) plus vendored libraries — no server, no build step.
+It is one static page (`index.html`) with its scripts and styles in `app/` and vendored libraries in `lib/` — no server, no build step.
 
 ## Features
 
@@ -46,3 +46,8 @@ GitHub and Anthropic.
 fflate 0.8.2 (MIT), marked 15.0.12 (MIT), DOMPurify 3.5.0 (MPL-2.0 OR Apache-2.0),
 highlight.js 11.11.1 (BSD-3-Clause), Mermaid 11.17.2 (MIT). Fonts from Google Fonts
 (JetBrains Mono, Roboto, Roboto Mono — OFL / Apache-2.0).
+
+## Development
+
+`node tests/smoke.js` runs a browser smoke test (needs Playwright with Chromium). GitHub and Anthropic are
+simulated, so it needs no network access or keys.

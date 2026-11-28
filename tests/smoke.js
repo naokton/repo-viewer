@@ -1,0 +1,105 @@
+// Browser smoke test: routing, reloads, Back, ZIP and GitHub imports, translation.
+// Run from the repository root:  node tests/smoke.js
+// Needs Playwright with Chromium (npm i -g playwright && npx playwright install chromium).
+// GitHub and Anthropic are simulated, so no network access or keys are needed.
+const http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
+const { chromium } = require('playwright');
+const { zipSync, strToU8 } = require('../lib/fflate.js');
+
+const ROOT = path.resolve(__dirname, '..');
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+const server = http.createServer((req, res) => {
+  const p = path.join(ROOT, decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  if (!p.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  fs.readFile(fs.existsSync(p) && fs.statSync(p).isDirectory() ? path.join(p, 'index.html') : p, (err, data) => {
+    if (err) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'text/html' }); res.end(data);
+  });
+});
+
+const zip = files => Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))));
+const DEMO = zip({ 'demo/README.md': '# Demo\n\nSee [the code](src/my%20dir/a%20b.js).\n', 'demo/src/my dir/a b.js': 'function foo(){}\n', 'demo/z.txt': 'x\n',
+  'demo/docs/diagram.md': '# Diagram\n\n```mermaid\nflowchart LR\n  A --> B\n```\n', 'demo/lib/x.ex': 'defmodule X do\n  def hi, do: :ok\nend\n' });
+const OTHER = zip({ 'other/notes.md': '# Notes\n\nHello world.\n' });
+
+async function mockApis(page) {
+  await page.route('https://api.github.com/**', r => {
+    const u = new URL(r.request().url()), json = o => r.fulfill({ json: o });
+    if (/\/git\/trees\//.test(u.pathname)) return json({ tree: [{ type: 'blob', path: 'README.md', size: 5 }, { type: 'blob', path: 'src/app.js', size: 12 }], truncated: false });
+    if (/\/commits\//.test(u.pathname)) return json({ sha: 'abc1234def' });
+    if (/\/contents\//.test(u.pathname)) return r.fulfill({ body: u.pathname.endsWith('app.js') ? 'const a = 1;' : '# Hi' });
+    return json({ full_name: 'Acme/Tools', default_branch: 'main', private: false });
+  });
+  await page.route('https://raw.githubusercontent.com/**', r => r.fulfill({ body: r.request().url().endsWith('app.js') ? 'const a = 1;' : '# Hi' }));
+  await page.route('https://api.anthropic.com/**', r => r.fulfill({
+    headers: { 'content-type': 'text/event-stream' },
+    body: ['# メモ\n\nこんにちは。'].map(t => `event: content_block_delta\ndata: ${JSON.stringify({ type: 'content_block_delta', delta: { type: 'text_delta', text: t } })}\n\n`).join('') +
+      `event: message_delta\ndata: ${JSON.stringify({ type: 'message_delta', delta: { stop_reason: 'end_turn' } })}\n\n`,
+  }));
+}
+
+(async () => {
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const BASE = `http://127.0.0.1:${server.address().port}/`;
+  const browser = await chromium.launch(), page = await browser.newPage(), errors = [];
+  page.setDefaultTimeout(5000);
+  page.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()} (after step ${passed})`); });
+  page.on('pageerror', e => errors.push(`${e.message} (after step ${passed})`));
+  await mockApis(page);
+  let passed = 0;
+  const hash = () => decodeURIComponent(new URL(page.url()).hash);
+  const text = sel => page.textContent(sel).then(t => t.replace(/\s+/g, ' '));
+  // wait until the address and the page text match, then count the step
+  async function expect(name, want, contains) {
+    try {
+      await page.waitForFunction(([w, c]) => decodeURIComponent(location.hash) === w && (!c || document.querySelector('main').textContent.includes(c)), [want, contains], { timeout: 5000 });
+      passed++;
+    } catch (e) { assert.fail(`${name}: address ${hash()} (wanted ${want}), page "${(await text('main')).slice(0, 80)}"`); }
+  }
+  const go = async h => { await page.goto(BASE + h); };
+  const importZip = async (buf, name) => { await page.setInputFiles('#zf', { name, mimeType: 'application/zip', buffer: buf }); };
+
+  try {
+    await go(''); await expect('first visit shows Welcome', '', 'Welcome to Repo Viewer');
+    await importZip(DEMO, 'demo.zip'); await expect('ZIP import opens its top folder', '#zip/demo/', '5 files');
+    await page.click('#main .list a[href$="/src/"]'); await expect('folder link', '#zip/demo/src/', 'my dir');
+    await page.click('#main .list a[href$="/my%20dir/"]'); await expect('nested folder with a space', '#zip/demo/src/my dir/', 'a b.js');
+    await page.reload(); await expect('reload keeps the folder', '#zip/demo/src/my dir/', 'a b.js');
+    await page.click('#main .list a[href$="a%20b.js"]'); await expect('file link', '#zip/demo/src/my dir/a b.js', 'function');
+    await page.reload(); await expect('reload keeps the file', '#zip/demo/src/my dir/a b.js', 'function');
+    await page.goBack(); await expect('Back returns to the folder', '#zip/demo/src/my dir/', 'a b.js');
+    await go('#zip/demo/README.md'); await page.click('.md a[href$="a%20b.js"]'); await expect('relative Markdown link', '#zip/demo/src/my dir/a b.js', 'function');
+
+    await go('#lib'); await page.click('#addbtn'); await importZip(OTHER, 'other.zip'); await expect('second ZIP import', '#zip/other/', '1 file');
+    await go('#zip/demo/src/my dir/a b.js'); await expect('address switches repository', '#zip/demo/src/my dir/a b.js', 'function');
+    await page.goBack(); await expect('Back switches repository again', '#zip/other/', '1 file');
+    await go(''); await expect('bare address shows the Library', '', '2 repositories');
+    await page.click('#main a[href="#zip/demo/"]'); await expect('Library link opens the repository', '#zip/demo/', '5 files');
+
+    await page.click('#sb'); await page.fill('#q', 'a b'); await page.waitForSelector('#res li a[href$="a%20b.js"]'); passed++;
+    await page.click('#finder .tabs button[data-m="text"]'); await page.fill('#q', 'foo'); await page.waitForSelector('#res li a[href*="a%20b.js"]'); passed++;
+    await page.click('#res li a'); await expect('content search result opens the file', '#zip/demo/src/my dir/a b.js', 'function');
+
+    await go('#zip/demo/docs/diagram.md'); await page.waitForSelector('.md .mmd svg', { timeout: 15000 }); passed++; // Mermaid loads on demand
+    await go('#zip/demo/lib/x.ex'); await page.waitForSelector('#main .hljs-keyword'); passed++; // extra language loads on demand
+    await go('#lib'); await page.waitForFunction(() => /#[0-9a-f]{6}/.test(document.querySelector('.build')?.textContent || '')); passed++; // build ID
+
+    await go('#gh/demo/src'); await expect('wrong prefix and missing slash are corrected', '#zip/demo/src/', 'my dir');
+    await go('#zip/demo/missing.txt'); await expect('unknown path goes to the top folder', '#zip/demo/', '5 files');
+    await go('#zip/nope/x'); await expect('unknown ZIP repository shows the Library', '#zip/nope/x', 'not a repository in your library');
+
+    await go('#gh/acme/tools/src/app.js'); await expect('unknown GitHub repository shows the offer', '#gh/acme/tools/src/app.js', 'Open from GitHub');
+    await page.click('#ghgo'); await expect('the offer opens the linked file', '#gh/acme/tools/src/app.js', 'const');
+    await go('#gh/ACME/Tools/src'); await expect('GitHub address case is corrected', '#gh/acme/tools/src/', 'app.js');
+    await go('#gh/acme/tools@dev/README.md'); await expect('unknown branch shows the offer', '#gh/acme/tools@dev/README.md', '@ dev');
+
+    await page.evaluate(() => localStorage.setItem('gv-sec-anthropic', 'sk-ant-test'));
+    await go('#zip/other/notes.md'); await expect('Markdown file', '#zip/other/notes.md', 'Hello world');
+    await page.click('.seg button[data-v="translate"]'); await page.click('#trgo'); await expect('translation streams in', '#zip/other/notes.md', 'こんにちは');
+
+    assert.deepStrictEqual(errors, [], 'page errors');
+    console.log(`ok: ${passed} steps passed`);
+  } catch (e) {
+    console.error(`FAILED after ${passed} steps: ${e.message}`); process.exitCode = 1;
+  } finally { await browser.close(); server.close(); }
+})();
