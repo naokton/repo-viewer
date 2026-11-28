@@ -233,17 +233,20 @@ const cleanFull = v => {
     .join('/');
   return /^[\w.-]+\/[\w.-]+$/.test(v) ? v : '';
 };
+/* URL helpers: encode each path segment (keeping "/"), and decode without throwing on a stray "%" */
+const encPath = p => p.split('/').map(encodeURIComponent).join('/');
+const decUri = s => {
+  try {
+    return decodeURIComponent(s);
+  } catch (e) {
+    return s;
+  }
+};
 const gh = (p, dir) =>
-  R && R.full
-    ? `https://github.com/${R.full}/${dir ? 'tree' : 'blob'}/${R.sha || 'HEAD'}/${p.split('/').map(encodeURIComponent).join('/')}`
-    : '';
+  R && R.full ? `https://github.com/${R.full}/${dir ? 'tree' : 'blob'}/${R.sha || 'HEAD'}/${encPath(p)}` : '';
 /* hashes name the source, the repository and the path: #gh/<owner>/<repo>[@<branch>]/<path> or #zip/<name>/<path>;
    folders end with "/", so every page has its own address */
-const encP = p =>
-  p
-    .split('/')
-    .map(x => encodeURIComponent(x).replace(/%40/g, '@'))
-    .join('/');
+const encP = p => encPath(p).replace(/%40/g, '@');
 const rKey = r => (r.kind === 'gh' ? r.id.replace('#', '@') : r.id),
   rSrc = r => (r.kind === 'gh' ? 'gh' : 'zip');
 const rH = (r, p = '', dir = true) => '#' + rSrc(r) + '/' + encP(rKey(r) + (p ? '/' + p : '')) + (dir ? '/' : '');
@@ -253,12 +256,7 @@ const fH = f => f.h || (f.h = rH(R, f.path, false)),
 function parseHash(h) {
   const m = /^(gh|zip)\/(.+)$/.exec(h || '');
   if (!m) return null;
-  let s;
-  try {
-    s = decodeURIComponent(m[2]);
-  } catch (e) {
-    s = m[2];
-  }
+  const s = decUri(m[2]);
   const lo = s.toLowerCase();
   let r = null,
     n = 0;
@@ -370,10 +368,7 @@ function ensureDir(p) {
 }
 function resolve(base, rel) {
   const parts = (rel.startsWith('/') ? '' : base).split('/').filter(Boolean);
-  for (let s of rel.split('/')) {
-    try {
-      s = decodeURIComponent(s);
-    } catch (e) {}
+  for (const s of rel.split('/').map(decUri)) {
     if (!s || s === '.') continue;
     if (s === '..') parts.pop();
     else parts.push(s);

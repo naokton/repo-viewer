@@ -121,10 +121,7 @@ function renderMd(el, text, path) {
     if (href.startsWith('#')) {
       a.addEventListener('click', e => {
         e.preventDefault();
-        let k = href.slice(1);
-        try {
-          k = decodeURIComponent(k);
-        } catch (x) {}
+        const k = decUri(href.slice(1));
         const t = [...el.querySelectorAll('[data-anchor]')].find(h => h.dataset.anchor === k.toLowerCase());
         t && t.scrollIntoView({ behavior: 'smooth' });
       });
