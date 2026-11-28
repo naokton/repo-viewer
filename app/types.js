@@ -16,6 +16,8 @@ const BIN_EXT =
   /^(zip|gz|tgz|bz2|xz|7z|rar|jar|war|class|exe|dll|so|dylib|a|o|obj|bin|dat|pdf|woff2?|ttf|otf|eot|mp3|mp4|m4a|mov|avi|webm|wav|flac|ogg|psd|ai|sketch|fig|xcf|blend|pyc|wasm|db|sqlite|icns|heic)$/;
 /* GitHub files larger than this are not downloaded */
 const MAX_REMOTE = 1048576;
+/* a GitHub file not shown only because of its size */
+export const tooLarge = f => f.size > MAX_REMOTE && !BIN_EXT.test(extOf(f.name));
 /* 'i' image, 'b' binary (not shown), 't' text. A ZIP's file is judged by its bytes; a GitHub file, before it is
    downloaded, by its extension and size (one that holds a NUL byte becomes 'b' once loaded) */
 export function kindOf(name, size, bytes) {

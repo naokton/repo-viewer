@@ -4,7 +4,7 @@ import { $, body, esc, main, parent, prefs, resolve, savePrefs, tick } from './c
 import { isMd } from './types.js';
 import { R, RD, cur, fH } from './state.js';
 import { goTo } from './route.js';
-import { ensureTexts } from './repos.js';
+import { ensureTexts, needsLoad } from './repos.js';
 import { FAMILIES, buildOutline, olFamily } from './outline.js';
 import { openRefs } from './finder.js';
 /* ---------- go to definition ---------- */
@@ -17,10 +17,12 @@ const hasDefs = f => {
 function getIndex() {
   if (RD.index) return RD.index;
   const r = R,
+    rd = RD,
     map = new Map();
   return (RD.index = (async () => {
+    const want = RD.files.filter(f => f.kind === 't' && !isMd(f.path) && f.size < 600000 && hasDefs(f));
     const tf = await ensureTexts(
-      RD.files.filter(f => f.kind === 't' && !isMd(f.path) && f.size < 600000 && hasDefs(f)),
+      want,
       (d, n) => {
         const b = $('#pdef');
         if (b && b.disabled) b.textContent = `Downloading ${d}/${n}…`;
@@ -39,6 +41,8 @@ function getIndex() {
         if (a.length < 200) a.push({ f, line: it.line, kind: it.kind });
       }
     }
+    /* files that could not be downloaded are tried again by the next lookup */
+    if (want.some(needsLoad)) rd.index = null;
     return map;
   })());
 }

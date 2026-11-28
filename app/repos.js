@@ -203,10 +203,12 @@ export function loadFile(f) {
     settle(f, b);
   })();
   loading.set(key, p);
-  p.finally(() => loading.delete(key));
+  /* callers handle the failure of p; the promise finally() returns would report it again, unhandled */
+  p.finally(() => loading.delete(key)).catch(() => {});
   return p;
 }
-/* load the texts of a list of files; returns the ones that turned out to be text */
+/* load the texts of a list of files; returns the ones that turned out to be text. A file that fails to download
+   is left out this time and tried again by the next call */
 export async function ensureTexts(list, onProg, isStale) {
   for (const f of list)
     if (f.bytes && needsLoad(f)) loadFile(f); /* a ZIP's files: decoded at once, nothing to download */
@@ -219,9 +221,7 @@ export async function ensureTexts(list, onProg, isStale) {
       const f = todo[k++];
       try {
         await loadFile(f);
-      } catch (e) {
-        f.kind = 'b';
-      }
+      } catch (e) {}
       done++;
       onProg && onProg(done, todo.length);
     }
