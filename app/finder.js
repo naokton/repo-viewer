@@ -181,20 +181,12 @@ $('#th').addEventListener('click', () => {
   applyTheme();
   paintTheme();
   toast('Theme: ' + TNAME[curTheme()] + (curTheme() === 'auto' ? ` (following system: ${effTheme()})` : ''));
-  if (effTheme() === before) return;
-  redrawMmd();
+  if (effTheme() !== before) rethemeMermaid();
 });
-function redrawMmd() {
-  if (document.querySelector('.mmd') && $('#finder').hidden) {
-    const y = scrollY;
-    route();
-    setTimeout(() => scrollTo(0, y), 60);
-  }
-}
 paintTheme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
   paintTheme();
-  if (curTheme() === 'auto') redrawMmd();
+  if (curTheme() === 'auto') rethemeMermaid();
 });
 const closeOLSheet = () => ($('#olsheet').hidden = true);
 /* overlays close from their × button or a tap on the backdrop around them */

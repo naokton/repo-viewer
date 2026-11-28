@@ -185,27 +185,36 @@ function renderMd(el, text, path) {
     });
 }
 let mmdN = 0;
+/* rendered SVGs by theme colours and source, the oldest dropped past 50 */
 const mmdCache = new Map();
+/* each drawn diagram keeps its source, so a theme change can redraw it in place */
+const mmdSrc = new WeakMap();
+function rethemeMermaid() {
+  let n = 0;
+  for (const d of main.querySelectorAll('.mmd')) {
+    const src = mmdSrc.get(d);
+    if (src == null) continue;
+    const pre = document.createElement('pre'),
+      code = pre.appendChild(document.createElement('code'));
+    code.className = 'language-mermaid';
+    code.textContent = src;
+    d.replaceWith(pre);
+    n++;
+  }
+  if (n) renderMermaid(main);
+}
 const loadMermaid = () =>
   loadScript('lib/mermaid.min.js').then(() => window.mermaid || Promise.reject(Error('missing')));
 function themeColors() {
   const p = document.createElement('span');
   p.style.display = 'none';
   document.body.appendChild(p);
-  const g = v => {
-    p.style.color = `var(${v})`;
-    return getComputedStyle(p).color;
-  };
-  const c = {
-    bg: g('--bg'),
-    fg: g('--fg'),
-    strong: g('--strong'),
-    subtle: g('--subtle'),
-    hi: g('--hi'),
-    faded: g('--faded'),
-    salient: g('--salient'),
-    popout: g('--popout'),
-  };
+  const c = Object.fromEntries(
+    ['bg', 'fg', 'strong', 'subtle', 'hi', 'faded', 'salient'].map(n => {
+      p.style.color = `var(--${n})`;
+      return [n, getComputedStyle(p).color];
+    }),
+  );
   p.remove();
   return c;
 }
@@ -294,6 +303,7 @@ async function renderMermaid(el) {
       try {
         svg = (await m.render(id, src)).svg;
         mmdCache.set(k, svg);
+        if (mmdCache.size > 50) mmdCache.delete(mmdCache.keys().next().value);
       } catch (e) {
         document.getElementById(id)?.remove();
         document.getElementById('d' + id)?.remove();
@@ -319,6 +329,7 @@ async function renderMermaid(el) {
         sv.style.maxWidth = 'none';
       }
     }
+    mmdSrc.set(d, src);
     d.addEventListener('click', () => d.classList.toggle('fit'));
     pre.replaceWith(d);
     if (sv) fitBox(sv);
