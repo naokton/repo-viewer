@@ -57,7 +57,7 @@ function showDir(d) {
   if (!d.path) {
     const rec = recent();
     head = `<section class="card"><h1>${esc(R.name)}</h1><div class="meta">${R.sha ? esc(R.sha.slice(0, 7)) + ' · ' : ''}${RD.files.length.toLocaleString()} file${RD.files.length === 1 ? '' : 's'} · ${fmt(R.size)} · imported ${esc(new Date(R.at).toLocaleString('en-US'))}</div>
-    <div class="tools">${R.full ? ghLink('', 'GitHub', 1) : ''}<button id="gedit" data-act="edit">Update…</button></div>
+    <div class="tools">${ghLink('', 'GitHub', 1)}<button id="gedit" data-act="edit">Update…</button></div>
     ${rec.length ? `<div class="rdh">Recent files</div><div class="chips">${rec.map(f => `<a href="${fH(f)}" title="${esc(f.path)}">${esc(f.name)}</a>`).join('')}</div>` : ''}</section>`;
   } else
     head = `<div class="meta dm">${d.dirs.length + d.files.length} item${d.dirs.length + d.files.length === 1 ? '' : 's'}</div>`;

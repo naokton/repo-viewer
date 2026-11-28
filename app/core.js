@@ -259,7 +259,9 @@ const decUri = s => {
 };
 const gh = (p, dir) =>
   R && R.full ? `https://github.com/${R.full}/${dir ? 'tree' : 'blob'}/${R.sha || 'HEAD'}/${encPath(p)}` : '';
-const ghLink = (p, label, dir) => `<a href="${gh(p, dir)}" target="_blank" rel="noopener">${label} ↗</a>`;
+/* a link to the file or folder on GitHub, or nothing when the repository is not linked to GitHub */
+const ghLink = (p, label, dir) =>
+  R && R.full ? `<a href="${gh(p, dir)}" target="_blank" rel="noopener">${label} ↗</a>` : '';
 /* hashes name the source, the repository and the path: #gh/<owner>/<repo>[@<branch>]/<path> or #zip/<name>/<path>;
    folders end with "/", so every page has its own address */
 const encP = p => encPath(p).replace(/%40/g, '@');

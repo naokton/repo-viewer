@@ -367,9 +367,8 @@ function paintOLState() {
 }
 addEventListener('resize', paintOLState);
 function setupOutline(f) {
-  const b = $('#bol');
-  if (!b || f.kind !== 't') return;
-  const items = buildOutline(f);
+  const b = $('#bol'),
+    items = buildOutline(f);
   OL = { f, items };
   const col = $('#ol');
   col.innerHTML = `<div class="olhead"><div class="olh"><b>Outline</b><span>${items.length}</span></div><input class="olq" placeholder="Filter" aria-label="Filter outline" autocapitalize="off" spellcheck="false"></div><ul class="oll"></ul>`;
