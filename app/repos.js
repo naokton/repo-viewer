@@ -161,14 +161,10 @@ function loadFile(f) {
       const tok = SECRETS.get('github');
       let r;
       if (tok || repo.priv)
-        r = await fetch(
-          `https://api.github.com/repos/${repo.full}/contents/${f.path.split('/').map(encodeURIComponent).join('/')}?ref=${repo.sha}`,
-          { headers: { ...ghHeaders(), Accept: 'application/vnd.github.raw' } },
-        );
-      else
-        r = await fetch(
-          `https://raw.githubusercontent.com/${repo.full}/${repo.sha}/${f.path.split('/').map(encodeURIComponent).join('/')}`,
-        );
+        r = await fetch(`https://api.github.com/repos/${repo.full}/contents/${encPath(f.path)}?ref=${repo.sha}`, {
+          headers: { ...ghHeaders(), Accept: 'application/vnd.github.raw' },
+        });
+      else r = await fetch(`https://raw.githubusercontent.com/${repo.full}/${repo.sha}/${encPath(f.path)}`);
       if (!r.ok) throw Error('HTTP ' + r.status);
       b = new Uint8Array(await r.arrayBuffer());
       try {
@@ -371,7 +367,7 @@ function bindAddForm() {
       b = br.value.trim();
     LS.set('gv-own', { full: own.value.trim(), br: b });
     if (f) {
-      dl.href = `https://github.com/${f}/archive/${b ? 'refs/heads/' + b.split('/').map(encodeURIComponent).join('/') : 'HEAD'}.zip`;
+      dl.href = `https://github.com/${f}/archive/${b ? 'refs/heads/' + encPath(b) : 'HEAD'}.zip`;
       dl.removeAttribute('aria-disabled');
     } else {
       dl.removeAttribute('href');
