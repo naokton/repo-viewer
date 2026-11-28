@@ -1,0 +1,14 @@
+{
+  "name": "repo-viewer",
+  "private": true,
+  "description": "Development tools only; the site itself has no build step.",
+  "scripts": {
+    "test": "node tests/smoke.js",
+    "format": "prettier --write \"app/**\" tests sw.js",
+    "format:check": "prettier --check \"app/**\" tests sw.js"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "prettier": "3.3.3"
+  }
+}

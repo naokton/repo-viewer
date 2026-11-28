@@ -13,15 +13,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
+      - name: Install tools from the lockfile
+        run: npm ci
       - name: Check formatting
-        run: npx --yes prettier@3.3.3 --check "app/**" tests sw.js
-      - name: Install Playwright and Chromium
-        run: |
-          npm install --global playwright@1.63.0
-          npx --yes playwright@1.63.0 install --with-deps chromium
+        run: npm run format:check
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
       - name: Smoke test
-        run: NODE_PATH="$(npm root --global)" node tests/smoke.js
+        run: npm test

@@ -49,7 +49,13 @@ highlight.js 11.11.1 (BSD-3-Clause), Mermaid 11.17.2 (MIT). Fonts from Google Fo
 
 ## Development
 
-`node tests/smoke.js` runs a browser smoke test (needs Playwright with Chromium). GitHub and Anthropic are
-simulated, so it needs no network access or keys.
-Format `app/`, `tests/` and `sw.js` with Prettier (`npx prettier@3.3.3 --write "app/**" tests sw.js`).
-Both run on every pull request.
+The site needs no build step; `package.json` only pins the development tools.
+
+```sh
+npm ci                                   # Playwright and Prettier, from the lockfile
+npx playwright install chromium          # once
+npm test                                 # browser smoke test; GitHub and Anthropic are simulated
+npm run format                           # Prettier for app/, tests/ and sw.js
+```
+
+The smoke test and `npm run format:check` run on every pull request.
