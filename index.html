@@ -176,7 +176,7 @@ async function paintBuild(){if(BUILDID===null){BUILDID='';
     for(const u of [location.href.split('#')[0],'index.html']){try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)continue;const b=await r.arrayBuffer();if(!/^\s*<!DOCTYPE html/i.test(new TextDecoder().decode(b.slice(0,64))))continue;
       BUILDID=[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].slice(0,3).map(x=>x.toString(16).padStart(2,'0')).join('');break}catch(e){}}}
   document.querySelectorAll('.build .bid').forEach(e=>e.textContent=BUILDID?' · #'+BUILDID:'')}
-const MODELS=[['claude-haiku-5-5','Haiku 5.5','quick'],['claude-sonnet-5-5','Sonnet 5.5','default'],['claude-opus-5-5','Opus 5.5','complex'],['claude-fable-5-2','Fable 5.2','complex']];
+const MODELS=[['claude-haiku-5-5','Haiku 5.5'],['claude-sonnet-5-5','Sonnet 5.5'],['claude-opus-5-5','Opus 5.5'],['claude-fable-5-2','Fable 5.2']];
 const curModel=()=>MODELS.find(m=>m[0]===prefs.model)||MODELS[1];
 const prefs=Object.assign({wrap:false,fs:14,md:'preview',effort:'medium',model:'claude-sonnet-5-5'},LS.get('gv-prefs',{}));
 const savePrefs=()=>LS.set('gv-prefs',prefs);
@@ -189,7 +189,6 @@ function applyTheme(){const t=curTheme();if(t==='auto')delete root.dataset.userT
 function paintTheme(){const b=document.getElementById('th');if(!b)return;const t=curTheme(),nx=THEMES[(THEMES.indexOf(t)+1)%3];b.querySelector('use').setAttribute('href',TICON[t]);
   const lbl=`Theme: ${TNAME[t]}${t==='auto'?' ('+effTheme()+')':''} — tap for ${TNAME[nx]}`;b.title=lbl;b.setAttribute('aria-label',lbl)}
 applyTheme();
-const IS_ART=false;
 const SECRETS={k:n=>'gv-sec-'+n,
   get(n){try{return localStorage.getItem(this.k(n))||sessionStorage.getItem(this.k(n))||''}catch(e){return ''}},
   remembered(n){try{return !!localStorage.getItem(this.k(n))}catch(e){return false}},
@@ -199,8 +198,7 @@ const IDB={db:null,
   async op(st,mode,fn){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction(st,mode),r=fn(t.objectStore(st));t.oncomplete=()=>res(r.result);t.onerror=t.onabort=()=>rej(t.error)})},
   get(id,st='zips'){return this.op(st,'readonly',s=>s.get(id))},has(id,st='zips'){return this.op(st,'readonly',s=>s.count(id)).then(n=>n>0)},
   async scan(prefix,st){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction(st,'readonly'),out=[],c=t.objectStore(st).openCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));c.onsuccess=()=>{const k=c.result;if(k){out.push([k.key,k.value]);k.continue()}};t.oncomplete=()=>res(out);t.onerror=t.onabort=()=>rej(t.error)})},put(id,v,st='zips'){return this.op(st,'readwrite',s=>s.put(v,id))},del(id,st='zips'){return this.op(st,'readwrite',s=>s.delete(id))}};
-let TRok,TR=null,startTr=false;
-const sampleP=Promise.resolve(null);TRok=true;
+let TR=null,startTr=false;
 const memPut=(id,buf)=>{mem.delete(id);mem.set(id,buf);while(mem.size>3)mem.delete(mem.keys().next().value)};
 let pendingY=null,curDir=null,REPOS=LS.get('gv-repos',[]),R=null,F=[],byPath=new Map(),dirs=[],dirIdx=new Map(),blobs=new Map(),open=new Set(['']),cur=null,pendingLine=0,mem=new Map();
 const MIME={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',avif:'image/avif',svg:'image/svg+xml',ico:'image/x-icon'};
@@ -341,7 +339,7 @@ function sheet(kind,title,html){$('#sk').textContent=kind;$('#stt').textContent=
 function openAdd(r=null){addTarget=r?r.id:null;LS.set('gv-own',{full:r&&r.full||'',br:r&&r.branch||''});
   if(!REPOS.length){location.hash='lib';return}
   sheet(r?'UPDATE':'ADD',r?'Update '+r.name:'Add a repository',addFormHtml());bindAddForm();
-  if(!r){setTimeout(()=>$('#own').focus(),30);return}
+  if(!r){setTimeout(()=>$('#own')?.focus(),30);return}
   $('#sfh').textContent='Save GitHub info only keeps the current files. Clear the repository field to unlink.';$('#sfx').innerHTML='<button id="asave" class="btn">Save GitHub info only</button>';
   $('#asave').addEventListener('click',()=>{const v=$('#own').value.trim(),f=cleanFull(v);if(v&&!f){$('#impst').textContent='Enter it as owner/repo or a GitHub URL.';return}
     r.full=f;r.branch=$('#br').value.trim();if(f)r.name=f;LS.set('gv-repos',REPOS);closeAdd();toast(f?'GitHub info saved: '+f+(r.branch?' @'+r.branch:''):'Unlinked from GitHub');route()})}
@@ -496,7 +494,7 @@ function buildOutline(f){if(f._ol)return f._ol;let items=[];
 let OL=null,olRaf=0;
 /* ---------- Anthropic Messages API (user's own key, called directly from the browser) ---------- */
 const apiMsg=t=>{try{return JSON.parse(t).error.message}catch(e){return (t||'').slice(0,200)}};
-async function apiSample(prompt,o={}){const key=SECRETS.get('anthropic');if(!key)throw {code:'no_key',message:'No API key'};
+async function claudeStream(prompt,o={}){const key=SECRETS.get('anthropic');if(!key)throw {code:'no_key',message:'No API key'};
   const bodyObj={model:o.model,max_tokens:16000,stream:true,messages:[{role:'user',content:prompt}]};if(o.effort)bodyObj.output_config={effort:o.effort};
   const call=b=>fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal:o.signal,headers:{'x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true','content-type':'application/json'},body:JSON.stringify(b)});
   let r;try{r=await call(bodyObj)}catch(e){if(o.signal?.aborted)throw {code:'cancelled'};throw {code:'upstream_error',message:e.message}}
@@ -510,7 +508,7 @@ async function apiSample(prompt,o={}){const key=SECRETS.get('anthropic');if(!key
         else if(j.type==='error')throw {code:j.error&&j.error.type==='overloaded_error'?'overloaded':'upstream_error',message:j.error&&j.error.message}}}}
   catch(e){if(o.signal?.aborted)throw {code:'cancelled',text};throw e&&e.code?e:{code:'upstream_error',message:e&&e.message,text}}
   if(!text.trim())throw {code:'empty_completion',message:'Empty answer'};
-  return {text,truncated:stop==='max_tokens',modelApplied:o.model,modelTierApplied:'api'}}
+  return {text,truncated:stop==='max_tokens'}}
 
 /* ---------- go to definition ---------- */
 let IDX=null;
@@ -608,13 +606,13 @@ function showFileNow(f){
   const lines=t?f.text.split('\n').length-(f.text.endsWith('\n')?1:0):0;
   setCrumbs(f.path,true);
   main.innerHTML=`
-  <div class="tools">${md?`<span class="seg" role="group" aria-label="View"><button data-v="preview">Preview</button><button data-v="source">Source</button><button data-v="translate"${TRok===false?' hidden':''}>Translate</button></span>`:''}${t?`<button id="bol" aria-pressed="false">Outline</button>`:''}${t?`<button id="bw" aria-pressed="${prefs.wrap}">Wrap</button><button id="bm" aria-label="Smaller text">A−</button><button id="bp" aria-label="Larger text">A+</button><button id="bc">Copy</button>`:''}<button id="bpath">Path</button>${R.full?`<a href="${gh(f.path)}" target="_blank" rel="noopener">GitHub ↗</a>`:''}<span class="tm">${t?lines.toLocaleString()+' lines · ':''}${fmt(f.size)}</span></div><div class="fv"><div id="body"></div><nav id="ol" aria-label="Outline"></nav></div>`;
+  <div class="tools">${md?`<span class="seg" role="group" aria-label="View"><button data-v="preview">Preview</button><button data-v="source">Source</button><button data-v="translate">Translate</button></span>`:''}${t?`<button id="bol" aria-pressed="false">Outline</button>`:''}${t?`<button id="bw" aria-pressed="${prefs.wrap}">Wrap</button><button id="bm" aria-label="Smaller text">A−</button><button id="bp" aria-label="Larger text">A+</button><button id="bc">Copy</button>`:''}<button id="bpath">Path</button>${R.full?`<a href="${gh(f.path)}" target="_blank" rel="noopener">GitHub ↗</a>`:''}<span class="tm">${t?lines.toLocaleString()+' lines · ':''}${fmt(f.size)}</span></div><div class="fv"><div id="body"></div><nav id="ol" aria-label="Outline"></nav></div>`;
   const bd=$('#body');
   $('#bpath').addEventListener('click',()=>copy(f.path,'Path copied'));
   body.classList.remove('prose');
   if(f.kind==='b'){bd.innerHTML='<div class="card note">Binary file, not shown.</div>';return}
   if(f.kind==='i'){bd.innerHTML=`<img class="pv" alt="${esc(f.name)}" src="${blobUrl(f)}">`;return}
-  const draw=()=>{const mode=!md||pendingLine?'source':prefs.md==='translate'&&TRok===false?'preview':prefs.md,pv=mode!=='source';
+  const draw=()=>{const mode=!md||pendingLine?'source':prefs.md,pv=mode!=='source';
     main.querySelectorAll('.seg button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v===mode));
     for(const id of ['#bw','#bm','#bp']){const x=$(id);if(x){x.disabled=pv;x.title=pv?'Source view only':''}}
     body.classList.toggle('prose',pv);
@@ -678,17 +676,17 @@ async function trView(f,bd,start,fallback){
   $('#tl').addEventListener('change',reopen(v=>prefs.lang=v));
   $('#tme').addEventListener('change',reopen(v=>{const [m,e]=v.split('|');prefs.model=m;prefs.effort=e}));
   async function run(){
-    const s=SECRETS.get('anthropic')?apiSample:null;if(!s){openSettings('Add your Anthropic API key to translate.');return}
+    if(!SECRETS.get('anthropic')){openSettings('Add your Anthropic API key to translate.');return}
     fresh=out.length===n;const prev=out;if(fresh)out=[];err='';ctrl=new AbortController();const my=ctrl;TR=my;paint();status();
     let wentAway=document.hidden;const onVis=()=>{if(document.hidden)wentAway=true};document.addEventListener('visibilitychange',onVis);
     try{while(out.length<n&&!my.signal.aborted){const i=out.length;partial='';
         const prompt=`Translate the Markdown between the markers into ${L[2]}.\nOutput ONLY the translated Markdown: no preface, no notes, no markers, no code fence around the whole answer.\nRules:\n- Keep the Markdown structure exactly: headings, lists, tables, links, images, HTML tags and blank lines.\n- Do not translate fenced code blocks, inline code, URLs, link targets, file paths, commands or identifiers.\n- Keep product names and established technical terms in their usual form.\n- This is part ${i+1} of ${n} of the file "${f.path}". Translate only this part.\n\n=====BEGIN=====\n${chunks[i]}\n=====END=====`;
-        const o={signal:my.signal,model:M[0],modelTier:M[2],effort:eff,onText:({text})=>{partial=cleanTr(text);if(!tm)tm=setTimeout(()=>{tm=0;if(TR===my)paint()},400)}};if(fresh)o.cache=false;
-        const r=await s(prompt,o);
-        used=(r.modelApplied?(MODELS.find(m=>m[0]===r.modelApplied)||[0,r.modelApplied])[1]:`${r.modelTierApplied||'default'} tier`)+' · '+eff;
+        const o={signal:my.signal,model:M[0],effort:eff,onText:({text})=>{partial=cleanTr(text);if(!tm)tm=setTimeout(()=>{tm=0;if(TR===my)paint()},400)}};
+        const r=await claudeStream(prompt,o);
+        used=M[1]+' · '+eff;
         out.push(cleanTr(r.text));partial='';const rec={n,out:out.slice(),used};try{await IDB.put(key,rec,'tr');await IDB.put(base,rec,'tr')}catch(e){}
         mark();if(TR===my){paint();status()}}
-    }catch(e){partial='';if(!my.signal.aborted)err=(wentAway||document.hidden)&&!(e&&/rate_limited|not_granted|refused/.test(e.code))?`Interrupted while the app was in the background — ${out.length} of ${n} part${n===1?'':'s'} saved. Tap Continue to resume.`:e&&e.code==='rate_limited'?'Rate limited. Try again in a little while.':e&&e.code==='bad_key'?'Your API key was rejected — check it in Settings.':e&&e.code==='overloaded'?'Claude is overloaded. Try again shortly.':e&&e.code==='not_granted'?'Permission to use Claude was not granted.':'Translation failed'+(e&&e.message?': '+e.message:'')}
+    }catch(e){partial='';if(!my.signal.aborted)err=(wentAway||document.hidden)&&!(e&&e.code==='rate_limited')?`Interrupted while the app was in the background — ${out.length} of ${n} part${n===1?'':'s'} saved. Tap Continue to resume.`:e&&e.code==='rate_limited'?'Rate limited. Try again in a little while.':e&&e.code==='bad_key'?'Your API key was rejected — check it in Settings.':e&&e.code==='overloaded'?'Claude is overloaded. Try again shortly.':'Translation failed'+(e&&e.message?': '+e.message:'')}
     finally{document.removeEventListener('visibilitychange',onVis);if(fresh&&!out.length)out=prev;if(TR===my)TR=null;if(ctrl===my)ctrl=null;if(cur===f&&prefs.md==='translate'&&art.isConnected){clearTimeout(tm);tm=0;paint();status()}}}
   go.addEventListener('click',()=>{if(ctrl)ctrl.abort();else run()});
   if(start&&out.length<n)run();
