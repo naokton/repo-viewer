@@ -47,6 +47,7 @@ const DEMO = zip({
 });
 const OTHER = zip({ 'other/notes.md': '# Notes\n\nHello world.\n' });
 
+const fileBody = url => (url.endsWith('app.js') ? 'const a = 1;' : '# Hi');
 async function mockApis(page) {
   await page.route('https://api.github.com/**', r => {
     const u = new URL(r.request().url()),
@@ -60,13 +61,10 @@ async function mockApis(page) {
         truncated: false,
       });
     if (/\/commits\//.test(u.pathname)) return json({ sha: 'abc1234def' });
-    if (/\/contents\//.test(u.pathname))
-      return r.fulfill({ body: u.pathname.endsWith('app.js') ? 'const a = 1;' : '# Hi' });
+    if (/\/contents\//.test(u.pathname)) return r.fulfill({ body: fileBody(u.pathname) });
     return json({ full_name: 'Acme/Tools', default_branch: 'main', private: false });
   });
-  await page.route('https://raw.githubusercontent.com/**', r =>
-    r.fulfill({ body: r.request().url().endsWith('app.js') ? 'const a = 1;' : '# Hi' }),
-  );
+  await page.route('https://raw.githubusercontent.com/**', r => r.fulfill({ body: fileBody(r.request().url()) }));
   await page.route('https://api.anthropic.com/**', r =>
     r.fulfill({
       headers: { 'content-type': 'text/event-stream' },
@@ -81,6 +79,12 @@ async function mockApis(page) {
     }),
   );
 }
+
+// every script and stylesheet the page loads must be in the service worker's offline list
+const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8'),
+  SW = read('sw.js');
+for (const [, src] of read('index.html').matchAll(/<(?:script src|link rel="stylesheet" href)="([^"]+)"/g))
+  if (!/^https?:/.test(src)) assert(SW.includes(`'${src}'`), `${src} is missing from SHELL in sw.js`);
 
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
