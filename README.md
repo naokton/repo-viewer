@@ -51,3 +51,5 @@ highlight.js 11.11.1 (BSD-3-Clause), Mermaid 11.17.2 (MIT). Fonts from Google Fo
 
 `node tests/smoke.js` runs a browser smoke test (needs Playwright with Chromium). GitHub and Anthropic are
 simulated, so it needs no network access or keys.
+Format `app/`, `tests/` and `sw.js` with Prettier (`npx prettier@3.3.3 --write "app/**" tests sw.js`).
+Both run on every pull request.
