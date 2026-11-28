@@ -436,7 +436,7 @@ function openAdd(r = null) {
 function openSettings(msg) {
   addTarget = null;
   const row = (id, label, ph, help) =>
-    `<div class="field"><label for="${id}">${label}</label><input id="${id}" class="txt" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}" value="${esc(SECRETS.get(id === 'skey' ? 'anthropic' : 'github'))}"><label class="chk"><input type="checkbox" id="${id}r"${SECRETS.remembered(id === 'skey' ? 'anthropic' : 'github') || !SECRETS.get(id === 'skey' ? 'anthropic' : 'github') ? ' checked' : ''}> Remember on this device</label><p class="hint">${help}</p></div>`;
+    `<div class="field"><label for="${id}">${label}</label><input id="${id}" class="txt" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}"><label class="chk"><input type="checkbox" id="${id}r"${SECRETS.remembered(id === 'skey' ? 'anthropic' : 'github') || !SECRETS.get(id === 'skey' ? 'anthropic' : 'github') ? ' checked' : ''}> Remember on this device</label><p class="hint">${help}</p></div>`;
   sheet(
     'SET',
     'Settings',
@@ -445,6 +445,9 @@ function openSettings(msg) {
   ${row('gkey', 'GitHub token (optional)', 'github_pat_…', 'A fine-grained token with read-only “Contents” access. Needed for private repositories and raises the API limit from 60 to 5,000 requests an hour. Sent only to api.github.com.')}
   <div class="acts"><button id="ssave" class="btn pri">Save</button><button id="sclr" class="btn">Remove both</button></div><p id="sst" class="meta" role="status"></p>`,
   );
+  /* set the saved keys as properties, never as value="…" attributes, so no CSS selector can match them */
+  $('#skey').value = SECRETS.get('anthropic');
+  $('#gkey').value = SECRETS.get('github');
   $('#ssave').onclick = () => {
     SECRETS.set('anthropic', $('#skey').value.trim(), $('#skeyr').checked);
     SECRETS.set('github', $('#gkey').value.trim(), $('#gkeyr').checked);
