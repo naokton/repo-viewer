@@ -14,6 +14,7 @@ import {
   fmt,
   ic,
   main,
+  paintBuild,
   parent,
   textOf,
   toast,
@@ -471,6 +472,7 @@ export function showLibrary(msg) {
     main.innerHTML = `<section class="card"><h1>Welcome to Repo Viewer</h1>${addFormHtml(msg)}<div class="acts"><button id="setbtn" class="btn" data-act="settings">Settings</button></div></section>${diagHtml}${buildLine()}`;
     bindAddForm();
     paintDiag();
+    paintBuild();
     return;
   }
   main.innerHTML = `<section class="card"><h1>Library</h1><div class="meta">${REPOS.length} repositor${REPOS.length === 1 ? 'y' : 'ies'} saved on this device<span id="stor"></span></div></section>
@@ -483,6 +485,7 @@ export function showLibrary(msg) {
     .join('')}</ul>
   <div class="acts"><button id="addbtn" class="btn pri" data-act="add">+ Add repository</button><button id="setbtn" class="btn" data-act="settings">Settings</button></div>${msg ? `<p class="meta">${esc(msg)}</p>` : ''}${diagHtml}${buildLine()}`;
   paintDiag();
+  paintBuild();
   navigator.storage
     ?.estimate?.()
     .then(e => {
