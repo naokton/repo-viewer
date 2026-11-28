@@ -127,7 +127,7 @@ export async function showFile(f, signal, o = {}) {
   $('#bm').addEventListener('click', () => fs(-1));
   $('#bp').addEventListener('click', () => fs(1));
   $('#bc').addEventListener('click', () => {
-    const tr = md && prefs.md === 'translate' && f._tr;
+    const tr = shown === 'translate' && f._tr;
     copy(tr || f.text, tr ? 'Translation copied' : 'Contents copied');
   });
 }
