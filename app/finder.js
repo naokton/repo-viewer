@@ -1,11 +1,10 @@
 // Repo Viewer: Search: file names and contents.
-import { FAMILIES } from './outline.js';
 import { $, body, esc, extOf, parent, tick } from './core.js';
 import { R, RD, cur, fH } from './state.js';
 import { route } from './route.js';
 import { ensureTexts } from './repos.js';
 import { recent } from './views.js';
-import { olFamily } from './outline.js';
+import { FAMILIES, olFamily } from './outline.js';
 let mode = 'name',
   sel = 0,
   gen = 0,

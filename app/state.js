@@ -1,6 +1,6 @@
 // Repo Viewer: The library, the open repository and what is shown; addresses; Back/Forward history.
-import { MIME } from './types.js';
 import { LS, decUri, encPath, extOf, parent } from './core.js';
+import { MIME } from './types.js';
 /* other modules read these through live imports and change them only through the functions below */
 export let REPOS = LS.get('gv-repos', []),
   R = null,

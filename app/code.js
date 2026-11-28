@@ -1,11 +1,10 @@
 // Repo Viewer: Go to definition, outline column, syntax highlighting languages.
-import { isMd } from './types.js';
-import { FAMILIES } from './outline.js';
 import { $, body, esc, main, parent, prefs, resolve, savePrefs, tick } from './core.js';
+import { isMd } from './types.js';
 import { R, RD, cur, fH, navPush, navSaveY } from './state.js';
 import { navPaint, route } from './route.js';
 import { ensureTexts } from './repos.js';
-import { buildOutline, olFamily } from './outline.js';
+import { FAMILIES, buildOutline, olFamily } from './outline.js';
 import { openRefs } from './finder.js';
 /* ---------- go to definition ---------- */
 /* files whose outline entries are definitions to jump to (not keys, sections or CSS rules) */

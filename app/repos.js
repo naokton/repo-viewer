@@ -1,5 +1,4 @@
 // Repo Viewer: Repositories: ZIP and GitHub import, open, remove, add sheet, settings.
-import { kindOf } from './types.js';
 import {
   $,
   IDB,
@@ -19,6 +18,7 @@ import {
   toast,
   zipSha,
 } from './core.js';
+import { kindOf } from './types.js';
 import { R, RD, REPOS, ensureDir, rH, saveRepos, setRepo, setRepos } from './state.js';
 import { enter, libView, route, toLib } from './route.js';
 import { diagHtml, paintDiag } from './diag.js';

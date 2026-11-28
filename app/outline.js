@@ -1,7 +1,6 @@
 // Repo Viewer: Language families (outline rules, comments, symbols) and outline extraction.
-import { isMd } from './types.js';
-import { NAMED } from './types.js';
 import { extOf, splitFm } from './core.js';
+import { NAMED, isMd } from './types.js';
 /* one entry per language family:
    ext: its extensions; rules: [regex, kind] tried in order on each line, capturing the name (kind '': the regex
    captures the kind first, then the name); comment: lines skipped (default: //, /*, * and # comments, null: none);

@@ -1,5 +1,4 @@
 // Repo Viewer: File view and Markdown translation.
-import { isMd, langOf, loadLang } from './types.js';
 import {
   $,
   IDB,
@@ -18,6 +17,7 @@ import {
   savePrefs,
   splitFm,
 } from './core.js';
+import { isMd, langOf, loadLang } from './types.js';
 import { R, blobUrl, ghLink, navPush, setView } from './state.js';
 import { setCrumbs } from './route.js';
 import { loadFile, needsLoad, openSettings } from './repos.js';

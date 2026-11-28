@@ -1,7 +1,6 @@
 // Repo Viewer: Library, file tree, folder view, Markdown and Mermaid.
-import { icon, loadLang } from './types.js';
-import { hlLang } from './types.js';
 import { $, LS, body, decUri, esc, fmt, ic, loadScript, main, parent, resolve, splitFm } from './core.js';
+import { hlLang, icon, loadLang } from './types.js';
 import { R, RD, blobUrl, cur, curDir, dH, fH, gh, ghLink, setView } from './state.js';
 import { setCrumbs } from './route.js';
 import { loadFile, needsLoad } from './repos.js';
