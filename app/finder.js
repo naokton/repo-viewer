@@ -54,8 +54,8 @@ function nameSearch() {
   }
   const out = [];
   for (const f of RD.files) {
-    const p = f.path.toLowerCase(),
-      n = f.name.toLowerCase();
+    const p = (f._lp ??= f.path.toLowerCase()),
+      n = (f._ln ??= f.name.toLowerCase());
     if (!t.every(x => p.includes(x))) continue;
     let s = -p.length * 0.01;
     for (const x of t) {
@@ -84,27 +84,26 @@ async function textSearch() {
   const lo = needle.toLowerCase(),
     hits = [],
     sc = refScope && !scopeAll ? refScope.test : null;
-  let tf = RD.files.filter(f => f.kind === 't' && (!sc || sc(f)));
   stat.textContent = 'Searching…';
-  if (tf.some(needsLoad)) {
-    await ensureTexts(
-      tf,
-      (d, n) => {
-        if (g === gen) stat.textContent = `Downloading files ${d}/${n}…`;
-      },
-      () => g !== gen,
-    );
-    if (g !== gen) return;
-    tf = tf.filter(f => f.kind === 't' && f.text != null);
-  }
+  const tf = await ensureTexts(
+    RD.files.filter(f => f.kind === 't' && (!sc || sc(f))),
+    (d, n) => {
+      if (g === gen) stat.textContent = `Downloading files ${d}/${n}…`;
+    },
+    () => g !== gen,
+  );
+  if (g !== gen) return;
   const wch = 'A-Za-z0-9_$' + (/-/.test(needle) ? '\\-' : ''),
-    wre = wordOnly && new RegExp(`(^|[^${wch}])${needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=$|[^${wch}])`);
+    lit = needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+    wre = wordOnly && new RegExp(`(^|[^${wch}])${lit}(?=$|[^${wch}])`),
+    ire = new RegExp(lit, 'i');
+  /* column of the first match in a line, or -1 */
   const find = line => {
     if (wre) {
       const m = wre.exec(line);
       return m ? m.index + m[1].length : -1;
     }
-    return line.toLowerCase().indexOf(lo);
+    return line.search(ire);
   };
   for (let k = 0; k < tf.length && hits.length < 300; k++) {
     const f = tf[k];
@@ -112,7 +111,7 @@ async function textSearch() {
       await new Promise(r => setTimeout(r));
       if (g !== gen) return;
     }
-    if (wre ? !f.text.includes(needle) : !f.text.toLowerCase().includes(lo)) continue;
+    if (wre ? !f.text.includes(needle) : !ire.test(f.text)) continue;
     const ls = f.text.split('\n');
     for (let i = 0; i < ls.length && hits.length < 300; i++) {
       const c = find(ls[i]);
@@ -195,15 +194,18 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
   paintTheme();
   if (curTheme() === 'auto') redrawMmd();
 });
-new MutationObserver(paintTheme).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-$('#olsx').addEventListener('click', () => ($('#olsheet').hidden = true));
-$('#olsheet').addEventListener('click', e => {
-  if (e.target.id === 'olsheet') $('#olsheet').hidden = true;
-});
-$('#ax').addEventListener('click', closeAdd);
-$('#addsheet').addEventListener('click', e => {
-  if (e.target.id === 'addsheet') closeAdd();
-});
+const closeOLSheet = () => ($('#olsheet').hidden = true);
+/* overlays close from their × button or a tap on the backdrop around them */
+for (const [id, x, close] of [
+  ['olsheet', 'olsx', closeOLSheet],
+  ['addsheet', 'ax', closeAdd],
+  ['finder', 'fx', closeFinder],
+]) {
+  $('#' + x).addEventListener('click', close);
+  $('#' + id).addEventListener('click', e => {
+    if (e.target.id === id) close();
+  });
+}
 main.addEventListener('click', onCodeTap);
 document.addEventListener(
   'pointerdown',
@@ -224,34 +226,23 @@ addEventListener(
 $('#sb').addEventListener('click', openFinder);
 $('#nb').addEventListener('click', () => navGo(-1));
 $('#nf').addEventListener('click', () => navGo(1));
-$('#fx').addEventListener('click', closeFinder);
-$('#finder').addEventListener('click', e => {
-  if (e.target.id === 'finder') closeFinder();
-});
 addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !pop().hidden) {
-    closePop();
+  if (e.key === 'Escape') {
+    /* close the topmost layer only */
+    if (!pop().hidden) closePop();
+    else if (!$('#olsheet').hidden) closeOLSheet();
+    else if (!$('#addsheet').hidden) closeAdd();
+    else {
+      closeFinder();
+      body.classList.remove('nav');
+    }
     return;
   }
-  if (e.key === 'Escape' && !$('#olsheet').hidden) {
-    $('#olsheet').hidden = true;
-    return;
-  }
-  if (e.key === 'Escape' && !$('#addsheet').hidden) {
-    closeAdd();
-    return;
-  }
-  if (
-    e.altKey &&
-    (e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
-    !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)
-  ) {
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     e.preventDefault();
     navGo(e.key === 'ArrowLeft' ? -1 : 1);
-  } else if (e.key === 'Escape') {
-    closeFinder();
-    body.classList.remove('nav');
-  } else if ((e.key === '/' || e.key === 't') && !/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) {
+  } else if (e.key === '/' || e.key === 't') {
     e.preventDefault();
     openFinder();
   }

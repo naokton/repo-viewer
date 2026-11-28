@@ -1,24 +1,19 @@
 // Repo Viewer: Go to definition, references, outline column, syntax highlighting languages.
 /* ---------- go to definition ---------- */
+/* RD is replaced together with R, so one index per RD is one per repository */
 function getIndex() {
-  if (RD.index && RD.index.r === R) return RD.index.p;
+  if (RD.index) return RD.index;
   const r = R,
     map = new Map();
-  RD.index = { r, ready: false, map };
-  RD.index.p = (async () => {
-    let tf = RD.files.filter(f => f.kind === 't' && !isMd(f.path) && f.size < 600000 && olFamily(f.name));
-    if (tf.some(needsLoad)) {
-      await ensureTexts(
-        tf,
-        (d, n) => {
-          RD.index.prog = `${d}/${n}`;
-          const b = $('#pdef');
-          if (b && b.disabled) b.textContent = `Downloading ${d}/${n}…`;
-        },
-        () => R !== r,
-      );
-      tf = tf.filter(f => f.kind === 't' && f.text != null);
-    }
+  return (RD.index = (async () => {
+    const tf = await ensureTexts(
+      RD.files.filter(f => f.kind === 't' && !isMd(f.path) && f.size < 600000 && olFamily(f.name)),
+      (d, n) => {
+        const b = $('#pdef');
+        if (b && b.disabled) b.textContent = `Downloading ${d}/${n}…`;
+      },
+      () => R !== r,
+    );
     for (let k = 0; k < tf.length; k++) {
       if (R !== r) return null;
       if (k % 150 === 149) await new Promise(res => setTimeout(res));
@@ -32,10 +27,8 @@ function getIndex() {
         if (a.length < 200) a.push({ f, line: it.line, kind: it.kind });
       }
     }
-    RD.index.ready = true;
     return map;
-  })();
-  return RD.index.p;
+  })());
 }
 function importsOf(f) {
   if (f._imp) return f._imp;
@@ -173,7 +166,7 @@ function onCodeTap(e) {
     closePop();
     return;
   }
-  const line = ([...t.parentNode.children].indexOf(t) + 1) / 2,
+  const line = +t.previousElementSibling.textContent,
     rg = rangeIn(t, a, b);
   openPop(word, line, rg ? rg.getBoundingClientRect() : t.getBoundingClientRect(), rg);
 }
@@ -275,12 +268,13 @@ function clearOL() {
 }
 function olList(host, items, q, onPick) {
   const qq = q.trim().toLowerCase(),
-    vis = qq ? items.filter(it => it.name.toLowerCase().includes(qq)) : items;
+    all = items.map((it, k) => ({ ...it, k })),
+    vis = qq ? all.filter(it => it.name.toLowerCase().includes(qq)) : all;
   host.innerHTML = vis.length
     ? vis
         .map(
           it =>
-            `<li><button data-k="${items.indexOf(it)}" style="padding-left:${8 + (qq ? 0 : it.depth) * 12}px"><span class="ok">${esc(it.kind)}</span><span class="onm">${esc(it.name)}</span></button></li>`,
+            `<li><button data-k="${it.k}" style="padding-left:${8 + (qq ? 0 : it.depth) * 12}px"><span class="ok">${esc(it.kind)}</span><span class="onm">${esc(it.name)}</span></button></li>`,
         )
         .join('')
     : `<li class="note">${items.length ? 'No matches' : 'No outline for this file'}</li>`;
@@ -289,36 +283,40 @@ function olList(host, items, q, onPick) {
     if (b) onPick(items[+b.dataset.k]);
   };
 }
+/* the code view is a grid of two spans per line: the number, then the text */
+const lineEl = (g, line) => g.children[(line - 1) * 2];
+/* highlight one line of the code view; returns its number cell */
+function markLine(line) {
+  const g = main.querySelector('#body .lines'),
+    n = g && lineEl(g, line);
+  if (!n) return null;
+  g.querySelectorAll('.hl').forEach(x => x.classList.remove('hl'));
+  n.classList.add('hl');
+  n.nextElementSibling.classList.add('hl');
+  return n;
+}
+const MD_HEADS = '#body .md :is(h1,h2,h3,h4,h5,h6)';
 function olJump(it) {
   const top = y =>
     scrollTo({
       top: y + scrollY - 36,
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
     });
-  const g = main.querySelector('#body .lines');
-  if (g) {
-    const n = g.children[(it.line - 1) * 2];
-    if (!n) return;
-    g.querySelectorAll('.hl').forEach(x => x.classList.remove('hl'));
-    n.classList.add('hl');
-    n.nextElementSibling.classList.add('hl');
-    top(n.getBoundingClientRect().top);
+  if (main.querySelector('#body .lines')) {
+    const n = markLine(it.line);
+    if (n) top(n.getBoundingClientRect().top);
     return;
   }
   if (it.hi != null) {
-    const h = main.querySelectorAll('#body .md h1,#body .md h2,#body .md h3,#body .md h4,#body .md h5,#body .md h6')[
-      it.hi
-    ];
+    const h = main.querySelectorAll(MD_HEADS)[it.hi];
     if (h) top(h.getBoundingClientRect().top - 6);
   }
 }
 function olTargets() {
   if (!OL) return [];
   const g = main.querySelector('#body .lines');
-  if (g) return OL.items.map(it => g.children[(it.line - 1) * 2]);
-  const hs = [
-    ...main.querySelectorAll('#body .md h1,#body .md h2,#body .md h3,#body .md h4,#body .md h5,#body .md h6'),
-  ];
+  if (g) return OL.items.map(it => lineEl(g, it.line));
+  const hs = [...main.querySelectorAll(MD_HEADS)];
   return OL.items.map(it => (it.hi != null ? hs[it.hi] : null));
 }
 function olSpy() {
@@ -341,10 +339,10 @@ function olSpy() {
       lo = mid + 1;
     } else hi = mid - 1;
   }
-  const col = $('#ol');
-  col.querySelectorAll('.cur').forEach(b => b.classList.remove('cur'));
-  if (cur < 0) return;
-  const b = col.querySelector(`button[data-k="${cur}"]`);
+  const col = $('#ol'),
+    b = cur < 0 ? null : col.querySelector(`button[data-k="${cur}"]`);
+  if (b && b.classList.contains('cur')) return;
+  col.querySelectorAll('.cur').forEach(x => x.classList.remove('cur'));
   if (!b) return;
   b.classList.add('cur');
   const hh = col.querySelector('.olhead')?.offsetHeight || 0,
@@ -376,10 +374,9 @@ function setupOutline(f) {
   const col = $('#ol');
   col.innerHTML = `<div class="olhead"><div class="olh"><b>Outline</b><span>${items.length}</span></div><input class="olq" placeholder="Filter" aria-label="Filter outline" autocapitalize="off" spellcheck="false"></div><ul class="oll"></ul>`;
   const ul = col.querySelector('.oll'),
-    qi = col.querySelector('.olq'),
-    pick = it => olJump(it);
-  olList(ul, items, '', pick);
-  qi.addEventListener('input', () => olList(ul, items, qi.value, pick));
+    qi = col.querySelector('.olq');
+  olList(ul, items, '', olJump);
+  qi.addEventListener('input', () => olList(ul, items, qi.value, olJump));
   b.addEventListener('click', () => {
     if (olWide()) {
       prefs.ol = prefs.ol === false;
@@ -483,26 +480,15 @@ const XLANG = {
   elm: 'elm',
   nix: 'nix',
 };
-const langP = new Map();
-function loadLang(n) {
-  if (window.hljs && hljs.getLanguage(n)) return Promise.resolve(true);
-  if (!langP.has(n))
-    langP.set(
-      n,
-      new Promise(res => {
-        const sc = document.createElement('script');
-        sc.src = `lib/languages/${n}.min.js`;
-        sc.onload = () => res(!!(window.hljs && hljs.getLanguage(n)));
-        sc.onerror = () => {
-          langP.delete(n);
-          sc.remove();
-          res(false);
-        };
-        document.head.appendChild(sc);
-      }),
-    );
-  return langP.get(n);
-}
+/* resolves true once highlight.js knows language n */
+const hasLang = n => !!(window.hljs && hljs.getLanguage(n));
+const loadLang = n =>
+  hasLang(n)
+    ? Promise.resolve(true)
+    : loadScript(`lib/languages/${n}.min.js`).then(
+        () => hasLang(n),
+        () => false,
+      );
 function langOf(name) {
   if (!window.hljs) return null;
   const l = name.toLowerCase();

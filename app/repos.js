@@ -8,7 +8,6 @@ function build(meta, files, remote) {
   RD = repoData();
   cur = null;
   NAV = { s: [], i: -1, move: false };
-  const dec = new TextDecoder('utf-8');
   if (remote) {
     RD.files = files
       .slice()
@@ -29,26 +28,31 @@ function build(meta, files, remote) {
         path = top ? p.slice(top.length + 1) : p,
         name = path.split('/').pop(),
         ext = extOf(name);
-      let kind = 'b',
-        text = null;
-      if (MIME[ext]) kind = 'i';
-      else if (!b.subarray(0, 8000).includes(0)) {
-        kind = 't';
-        text = dec.decode(b);
-      }
+      const text = MIME[ext] ? null : textOf(b),
+        kind = MIME[ext] ? 'i' : text == null ? 'b' : 't';
       return { i, path, name, size: b.length, kind, text, bytes: kind === 'i' ? b : null };
     });
   }
   RD.byPath = new Map(RD.files.map(f => [f.path, f]));
   ensureDir('');
   for (const f of RD.files) RD.dirs[ensureDir(parent(f.path))].files.push(f.i);
+  const cmp = new Intl.Collator().compare;
   for (const d of RD.dirs) {
-    d.dirs.sort((a, b) => RD.dirs[a].name.localeCompare(RD.dirs[b].name));
-    d.files.sort((a, b) => RD.files[a].name.localeCompare(RD.files[b].name));
+    d.dirs.sort((a, b) => cmp(RD.dirs[a].name, RD.dirs[b].name));
+    d.files.sort((a, b) => cmp(RD.files[a].name, RD.files[b].name));
   }
   body.classList.remove('norepo');
-  meta.opened = Date.now();
-  LS.set('gv-repos', REPOS);
+}
+/* put a freshly imported repository first in the library and show it */
+function addRepo(meta, files, remote) {
+  try {
+    navigator.storage?.persist?.();
+  } catch (e) {}
+  REPOS = [meta, ...REPOS.filter(r => r.id !== meta.id)];
+  saveRepos();
+  closeAdd();
+  build(meta, files, remote);
+  enter(meta);
 }
 async function importZip(file) {
   const st = $('#impst');
@@ -77,20 +81,13 @@ async function importZip(file) {
     };
     memPut(id, buf);
     try {
-      navigator.storage?.persist?.();
-    } catch (e) {}
-    try {
       await IDB.put(id, buf);
       if (!(await IDB.has(id))) throw Error('not written');
     } catch (e) {
       meta.volatile = 1;
       meta.saveErr = (e && (e.name && e.name !== 'Error' ? e.name : e.message)) || 'unknown error';
     }
-    REPOS = [meta, ...REPOS.filter(r => r.id !== id)];
-    LS.set('gv-repos', REPOS);
-    closeAdd();
-    build(meta, files);
-    enter(meta);
+    addRepo(meta, files);
     toast(
       meta.volatile
         ? `Loaded, but could not save on this device (${meta.saveErr}). It stays available until the app is closed.`
@@ -170,23 +167,21 @@ function loadFile(f) {
       else r = await fetch(`https://raw.githubusercontent.com/${repo.full}/${repo.sha}/${encPath(f.path)}`);
       if (!r.ok) throw Error('HTTP ' + r.status);
       b = new Uint8Array(await r.arrayBuffer());
-      try {
-        await IDB.put(key, b, 'files');
-      } catch (e) {}
+      IDB.put(key, b, 'files').catch(() => {});
     }
     if (f.kind === 'i') f.bytes = b;
-    else if (b.subarray(0, 8000).includes(0)) f.kind = 'b';
-    else f.text = new TextDecoder('utf-8').decode(b);
+    else if ((f.text = textOf(b)) == null) f.kind = 'b';
   })();
   loading.set(key, p);
   p.finally(() => loading.delete(key));
   return p;
 }
+/* load the texts of a list of files; returns the ones that turned out to be text */
 async function ensureTexts(list, onProg, isStale) {
   const todo = list.filter(needsLoad);
   let done = 0,
     k = 0;
-  if (!todo.length) return;
+  if (!todo.length) return list;
   const worker = async () => {
     while (k < todo.length) {
       if (isStale && isStale()) return;
@@ -201,6 +196,7 @@ async function ensureTexts(list, onProg, isStale) {
     }
   };
   await Promise.all(Array.from({ length: Math.min(8, todo.length) }, worker));
+  return list.filter(f => f.kind === 't' && f.text != null);
 }
 async function importGitHub(full, branch, targetId) {
   const st = $('#impst');
@@ -215,10 +211,7 @@ async function importGitHub(full, branch, targetId) {
     const old =
       REPOS.find(r => r.id === targetId) ||
       REPOS.find(
-        r =>
-          r.full &&
-          r.full.toLowerCase() === g.full.toLowerCase() &&
-          (r.branch || '') === (branch ? g.branch : r.branch || ''),
+        r => r.full && r.full.toLowerCase() === g.full.toLowerCase() && (!branch || (r.branch || '') === g.branch),
       );
     const id = old ? old.id : g.full.toLowerCase() + (branch ? '#' + g.branch : '');
     if (old && old.kind === 'gh' && old.sha && old.sha !== g.sha) purgeFiles(old);
@@ -243,14 +236,7 @@ async function importGitHub(full, branch, targetId) {
     try {
       await IDB.put(id, tree, 'trees');
     } catch (e) {}
-    try {
-      navigator.storage?.persist?.();
-    } catch (e) {}
-    REPOS = [meta, ...REPOS.filter(r => r.id !== id)];
-    LS.set('gv-repos', REPOS);
-    closeAdd();
-    build(meta, tree.files, true);
-    enter(meta);
+    addRepo(meta, tree.files, true);
     toast(
       old && old.sha === g.sha
         ? 'Already up to date'
@@ -263,14 +249,7 @@ async function importGitHub(full, branch, targetId) {
     if (!st) toast(e.message);
   }
 }
-async function purgeFiles(r) {
-  try {
-    const d = await IDB.open();
-    const t = d.transaction('files', 'readwrite'),
-      pre = `${r.full}@${r.sha}:`;
-    t.objectStore('files').delete(IDBKeyRange.bound(pre, pre + '￿'));
-  } catch (e) {}
-}
+const purgeFiles = r => IDB.delPrefix(`${r.full}@${r.sha}:`, 'files').catch(() => {});
 async function openRepo(id) {
   const meta = REPOS.find(r => r.id === id);
   main.innerHTML = '<p class="note">Opening…</p>';
@@ -286,9 +265,7 @@ async function openRepo(id) {
           await IDB.put(id, tree, 'trees');
         } catch (e) {}
       } catch (e) {
-        history.replaceState(null, '', '#lib');
-        route();
-        showLibrary(e.message);
+        toLib(e.message);
         return;
       }
     }
@@ -303,17 +280,15 @@ async function openRepo(id) {
     } catch (e) {}
   if (!buf) {
     meta.missing = 1;
-    LS.set('gv-repos', REPOS);
-    history.replaceState(null, '', '#lib');
-    route();
-    showLibrary(
+    saveRepos();
+    toLib(
       `The files of “${meta.name}” are not saved on this device${meta.saveErr ? ' (' + meta.saveErr + ')' : ''}. Tap Update and choose its ZIP again.`,
     );
     return;
   }
   if (meta.missing) {
     delete meta.missing;
-    LS.set('gv-repos', REPOS);
+    saveRepos();
   }
   memPut(id, buf);
   build(meta, fflate.unzipSync(buf));
@@ -332,15 +307,12 @@ async function removeRepo(id) {
     purgeFiles(rr);
   }
   REPOS = REPOS.filter(r => r.id !== id);
-  LS.set('gv-repos', REPOS);
+  saveRepos();
   if (R && R.id === id) {
     R = null;
     body.classList.add('norepo');
   }
-  if (location.hash === '#lib' || !R) {
-    history.replaceState(null, '', '#lib');
-    route();
-  }
+  if (location.hash === '#lib' || !R) toLib();
 }
 const pend = new Set();
 function confirmDel(id) {
@@ -427,7 +399,7 @@ function openAdd(r = null) {
     r.full = f;
     r.branch = $('#br').value.trim();
     if (f) r.name = f;
-    LS.set('gv-repos', REPOS);
+    saveRepos();
     closeAdd();
     toast(f ? 'GitHub info saved: ' + f + (r.branch ? ' @' + r.branch : '') : 'Unlinked from GitHub');
     route();
@@ -435,14 +407,14 @@ function openAdd(r = null) {
 }
 function openSettings(msg) {
   addTarget = null;
-  const row = (id, label, ph, help) =>
-    `<div class="field"><label for="${id}">${label}</label><input id="${id}" class="txt" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}"><label class="chk"><input type="checkbox" id="${id}r"${SECRETS.remembered(id === 'skey' ? 'anthropic' : 'github') || !SECRETS.get(id === 'skey' ? 'anthropic' : 'github') ? ' checked' : ''}> Remember on this device</label><p class="hint">${help}</p></div>`;
+  const row = (id, sec, label, ph, help) =>
+    `<div class="field"><label for="${id}">${label}</label><input id="${id}" class="txt" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}"><label class="chk"><input type="checkbox" id="${id}r"${SECRETS.remembered(sec) || !SECRETS.get(sec) ? ' checked' : ''}> Remember on this device</label><p class="hint">${help}</p></div>`;
   sheet(
     'SET',
     'Settings',
     `${msg ? `<p class="meta">${esc(msg)}</p>` : ''}
-  ${row('skey', 'Anthropic API key (for translation)', 'sk-ant-…', 'Create one at console.anthropic.com → API keys. A key just for this app with a spending limit is safest. It is sent only to api.anthropic.com from this browser; usage is billed to that key.')}
-  ${row('gkey', 'GitHub token (optional)', 'github_pat_…', 'A fine-grained token with read-only “Contents” access. Needed for private repositories and raises the API limit from 60 to 5,000 requests an hour. Sent only to api.github.com.')}
+  ${row('skey', 'anthropic', 'Anthropic API key (for translation)', 'sk-ant-…', 'Create one at console.anthropic.com → API keys. A key just for this app with a spending limit is safest. It is sent only to api.anthropic.com from this browser; usage is billed to that key.')}
+  ${row('gkey', 'github', 'GitHub token (optional)', 'github_pat_…', 'A fine-grained token with read-only “Contents” access. Needed for private repositories and raises the API limit from 60 to 5,000 requests an hour. Sent only to api.github.com.')}
   <div class="acts"><button id="ssave" class="btn pri">Save</button><button id="sclr" class="btn">Remove both</button></div><p id="sst" class="meta" role="status"></p>`,
   );
   /* set the saved keys as properties, never as value="…" attributes, so no CSS selector can match them */
@@ -471,7 +443,7 @@ const closeAdd = () => {
 const diagHtml = `<details class="diag" id="diag"><summary>Storage diagnostics</summary><div class="acts"><button id="dcopy" class="btn" data-act="diagcopy">Copy</button><button id="dpersist" class="btn" data-act="diagpersist">Request persistent storage</button></div><pre></pre></details>`;
 function showLibrary(msg) {
   libView();
-  $('#tree').innerHTML = R ? $('#tree').innerHTML : '';
+  if (!R) $('#tree').innerHTML = '';
   if (!REPOS.length) {
     main.innerHTML = `<section class="card"><h1>Welcome to Repo Viewer</h1>${addFormHtml(msg)}<div class="acts"><button id="setbtn" class="btn" data-act="settings">Settings</button></div></section>${diagHtml}${buildLine()}`;
     bindAddForm();

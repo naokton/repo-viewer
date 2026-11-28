@@ -82,13 +82,9 @@ function paintDiag() {
   const el = $('#diag');
   if (!el) return;
   const pre = el.querySelector('pre');
-  el.addEventListener(
-    'toggle',
-    async () => {
-      if (el.open) pre.textContent = await diagText();
-    },
-    { once: false },
-  );
+  el.addEventListener('toggle', async () => {
+    if (el.open) pre.textContent = await diagText();
+  });
 }
 if ('serviceWorker' in navigator && /^(https:|http:\/\/localhost)/.test(location.href))
   navigator.serviceWorker.register('sw.js').catch(() => {});

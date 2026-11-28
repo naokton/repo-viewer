@@ -12,7 +12,7 @@ async function claudeStream(prompt, o = {}) {
   if (!key) throw { code: 'no_key', message: 'No API key' };
   const bodyObj = { model: o.model, max_tokens: 16000, stream: true, messages: [{ role: 'user', content: prompt }] };
   if (o.effort) bodyObj.output_config = { effort: o.effort };
-  const call = b =>
+  const call = () =>
     fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       signal: o.signal,
@@ -22,11 +22,11 @@ async function claudeStream(prompt, o = {}) {
         'anthropic-dangerous-direct-browser-access': 'true',
         'content-type': 'application/json',
       },
-      body: JSON.stringify(b),
+      body: JSON.stringify(bodyObj),
     });
   let r;
   try {
-    r = await call(bodyObj);
+    r = await call();
   } catch (e) {
     if (o.signal?.aborted) throw { code: 'cancelled' };
     throw { code: 'upstream_error', message: e.message };
@@ -35,7 +35,7 @@ async function claudeStream(prompt, o = {}) {
     const t = await r.text();
     if (/effort|output_config/i.test(t)) {
       delete bodyObj.output_config;
-      r = await call(bodyObj);
+      r = await call();
     } else throw { code: 'invalid_request', message: apiMsg(t) };
   }
   if (!r.ok) {
@@ -55,8 +55,7 @@ async function claudeStream(prompt, o = {}) {
   const rd = r.body.getReader(),
     dec = new TextDecoder();
   let buf = '',
-    text = '',
-    stop = '';
+    text = '';
   try {
     for (;;) {
       const { value, done } = await rd.read();
@@ -76,9 +75,8 @@ async function claudeStream(prompt, o = {}) {
         }
         if (j.type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta') {
           text += j.delta.text;
-          o.onText && o.onText({ text, delta: j.delta.text });
-        } else if (j.type === 'message_delta') stop = (j.delta && j.delta.stop_reason) || stop;
-        else if (j.type === 'error')
+          o.onText && o.onText({ text });
+        } else if (j.type === 'error')
           throw {
             code: j.error && j.error.type === 'overloaded_error' ? 'overloaded' : 'upstream_error',
             message: j.error && j.error.message,
@@ -86,9 +84,9 @@ async function claudeStream(prompt, o = {}) {
       }
     }
   } catch (e) {
-    if (o.signal?.aborted) throw { code: 'cancelled', text };
-    throw e && e.code ? e : { code: 'upstream_error', message: e && e.message, text };
+    if (o.signal?.aborted) throw { code: 'cancelled' };
+    throw e && e.code ? e : { code: 'upstream_error', message: e && e.message };
   }
   if (!text.trim()) throw { code: 'empty_completion', message: 'Empty answer' };
-  return { text, truncated: stop === 'max_tokens' };
+  return { text };
 }
