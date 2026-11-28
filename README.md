@@ -1,4 +1,4 @@
-# Repo Reader
+# Repo Viewer
 
 A fast, offline-capable reader for GitHub repositories and Markdown, made for iPad and phones.
 It is one static page (`index.html`) plus vendored libraries — no server, no build step.

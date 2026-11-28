@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https://api.github.com https://raw.githubusercontent.com https://api.anthropic.com; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'self'">
 <meta name="theme-color" content="#eceff1" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#434c5e" media="(prefers-color-scheme: dark)">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Repo Reader"><meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Repo Viewer"><meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icons/icon-180.png"><link rel="icon" href="icons/icon-192.png">
-<title>Repo Reader</title>
+<title>Repo Viewer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Roboto:wght@400;700&family=Roboto+Mono:wght@300;400;700&display=swap" rel="stylesheet">
 <style>
@@ -171,7 +171,7 @@ const $=s=>document.querySelector(s),main=$('#main'),body=document.body;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const LS={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let BUILDID=null;
-const buildLine=()=>{setTimeout(paintBuild);return `<p class="build">Repo Reader<span class="bid">${BUILDID?' · #'+BUILDID:''}</span></p>`};
+const buildLine=()=>{setTimeout(paintBuild);return `<p class="build">Repo Viewer<span class="bid">${BUILDID?' · #'+BUILDID:''}</span></p>`};
 async function paintBuild(){if(BUILDID===null){BUILDID='';
     for(const u of [location.href.split('#')[0],'index.html']){try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)continue;const b=await r.arrayBuffer();if(!/^\s*<!DOCTYPE html/i.test(new TextDecoder().decode(b.slice(0,64))))continue;
       BUILDID=[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].slice(0,3).map(x=>x.toString(16).padStart(2,'0')).join('');break}catch(e){}}}
@@ -212,7 +212,7 @@ const ic=(id,c='')=>`<svg class="ic ${c}"><use href="#${id}"/></svg>`;
 const parent=p=>p.includes('/')?p.slice(0,p.lastIndexOf('/')):'';
 const cleanFull=v=>{v=(v||'').trim().replace(/^https?:\/\/(www\.)?github\.com\//i,'').replace(/(\.git)?\/*$/,'').split('/').slice(0,2).join('/');return /^[\w.-]+\/[\w.-]+$/.test(v)?v:''};
 const gh=(p,dir)=>R&&R.full?`https://github.com/${R.full}/${dir?'tree':'blob'}/${R.sha||'HEAD'}/${p.split('/').map(encodeURIComponent).join('/')}`:'';
-function setCrumbs(path,isFile){const w=$('#where');$('#rname').textContent=R?R.name.split('/').pop():'Repo Reader';$('#rname').title=R?R.name:'';
+function setCrumbs(path,isFile){const w=$('#where');$('#rname').textContent=R?R.name.split('/').pop():'Repo Viewer';$('#rname').title=R?R.name:'';
   if(path==null){w.innerHTML='';navPaint();return}
   const ps=path?path.split('/'):[];w.innerHTML=ps.map((x,k)=>'<span class="sep">/</span>'+(k===ps.length-1?`<span class="cur">${esc(x)}${isFile?'':'/'}</span>`:`<a href="#d-${dirIdx.get(ps.slice(0,k+1).join('/'))}">${esc(x)}</a>`)).join('');
   w.scrollLeft=w.scrollWidth;navPaint()}
@@ -347,7 +347,7 @@ const diagHtml=`<details class="diag" id="diag"><summary>Storage diagnostics</su
 function showLibrary(msg){
   clearOL();
   cur=null;body.classList.add('lib','prose');setCrumbs(null);$('#tree').innerHTML=R?$('#tree').innerHTML:'';
-  if(!REPOS.length){main.innerHTML=`<section class="card"><h1>Welcome to Repo Reader</h1>${addFormHtml(msg)}<div class="acts"><button id="setbtn" class="btn">Settings</button></div></section>${diagHtml}${buildLine()}`;bindAddForm();paintDiag();$('#setbtn').addEventListener('click',()=>openSettings());return}
+  if(!REPOS.length){main.innerHTML=`<section class="card"><h1>Welcome to Repo Viewer</h1>${addFormHtml(msg)}<div class="acts"><button id="setbtn" class="btn">Settings</button></div></section>${diagHtml}${buildLine()}`;bindAddForm();paintDiag();$('#setbtn').addEventListener('click',()=>openSettings());return}
   main.innerHTML=`<section class="card"><h1>Library</h1><div class="meta">${REPOS.length} repositor${REPOS.length===1?'y':'ies'} saved on this device<span id="stor"></span></div></section>
   <ul class="list lib">${[...REPOS].sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base',numeric:true})).map(r=>`<li><a href="#" data-open="${esc(r.id)}">${ic('i-dir','dirc')}<span class="nm"><b>${esc(r.name)}</b><small>${r.kind==='gh'?'GitHub · ':'ZIP · '}${r.missing||r.volatile?`<span class="warn">${r.missing?'files not saved on this device — Update to re-import':'not saved on this device'+(r.saveErr?' ('+esc(r.saveErr)+')':'')}</span> · `:''}${r.full?'github.com/'+esc(r.full)+(r.branch?' @'+esc(r.branch):'')+' · ':'not linked to GitHub · '}${r.sha?esc(r.sha.slice(0,7))+' · ':''}${r.n?r.n.toLocaleString()+' files · ':''}${fmt(r.size)} · ${esc(new Date(r.at).toLocaleDateString('en-US'))}</small></span></a><button data-upd="${esc(r.id)}">Update</button><button data-del="${esc(r.id)}">Delete</button></li>`).join('')}</ul>
   <div class="acts"><button id="addbtn" class="btn pri">+ Add repository</button><button id="setbtn" class="btn">Settings</button></div>${msg?`<p class="meta">${esc(msg)}</p>`:''}${diagHtml}${buildLine()}`;

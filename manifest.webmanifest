@@ -1,6 +1,6 @@
 {
-  "name": "Repo Reader",
-  "short_name": "Repo Reader",
+  "name": "Repo Viewer",
+  "short_name": "Repo Viewer",
   "description": "Read GitHub repositories and Markdown comfortably, with outline, go-to-definition and translation.",
   "start_url": "./",
   "scope": "./",
