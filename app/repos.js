@@ -32,7 +32,10 @@ function build(meta, files, remote) {
       let kind = 'b',
         text = null;
       if (MIME[ext]) kind = 'i';
-      else if (!b.subarray(0, 8000).includes(0)) (kind = 't'), (text = dec.decode(b));
+      else if (!b.subarray(0, 8000).includes(0)) {
+        kind = 't';
+        text = dec.decode(b);
+      }
       return { i, path, name, size: b.length, kind, text, bytes: kind === 'i' ? b : null };
     });
   }
