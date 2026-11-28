@@ -145,7 +145,7 @@ body.drag::after{content:'Drop ZIP to add';position:fixed;inset:0;z-index:70;dis
 <header class="bar">
   <button id="tb" aria-label="File tree"><span id="tag">≡</span></button>
   <button id="nb" class="nav" aria-label="Back" title="Back" disabled><svg class="ic" viewBox="0 0 16 16"><path d="M10 3.5L5.5 8 10 12.5"/></svg></button><button id="nf" class="nav" aria-label="Forward" title="Forward" disabled><svg class="ic" viewBox="0 0 16 16"><path d="M6 3.5l4.5 4.5L6 12.5"/></svg></button>
-  <a id="hm" class="nav" href="#lib" aria-label="Library" title="Library"><svg class="ic" viewBox="0 0 16 16"><path d="M2.5 7.5L8 2.5l5.5 5v6h-3.5v-4h-4v4H2.5z"/></svg></a><span class="sep hsep">/</span><a id="rname" href="#d/"></a>
+  <a id="hm" class="nav" href="#lib" aria-label="Library" title="Library"><svg class="ic" viewBox="0 0 16 16"><path d="M2.5 7.5L8 2.5l5.5 5v6h-3.5v-4h-4v4H2.5z"/></svg></a><span class="sep hsep">/</span><a id="rname" href="#lib"></a>
   <nav id="where" aria-label="Path"></nav>
   <button id="th" class="nav" aria-label="Theme" title="Theme"><svg class="ic" viewBox="0 0 16 16"><use href="#i-auto"/></svg></button>
   <button id="sb" aria-label="Search (/)" title="Search (/)"><svg class="ic" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5l4 4"/></svg></button>
@@ -212,10 +212,13 @@ const ic=(id,c='')=>`<svg class="ic ${c}"><use href="#${id}"/></svg>`;
 const parent=p=>p.includes('/')?p.slice(0,p.lastIndexOf('/')):'';
 const cleanFull=v=>{v=(v||'').trim().replace(/^https?:\/\/(www\.)?github\.com\//i,'').replace(/(\.git)?\/*$/,'').split('/').slice(0,2).join('/');return /^[\w.-]+\/[\w.-]+$/.test(v)?v:''};
 const gh=(p,dir)=>R&&R.full?`https://github.com/${R.full}/${dir?'tree':'blob'}/${R.sha||'HEAD'}/${p.split('/').map(encodeURIComponent).join('/')}`:'';
-/* hashes carry paths (#f/<file>, #d/<folder>) so a reload returns to the same place */
-const encP=p=>p.split('/').map(encodeURIComponent).join('/'),fH=f=>'#f/'+encP(f.path),dH=j=>'#d/'+encP(dirs[j].path);
-const keepHash=()=>{if(!/^#[fd]\//.test(location.hash))history.replaceState(null,'','#d/')};
-function setCrumbs(path,isFile){const w=$('#where');$('#rname').textContent=R?R.name.split('/').pop():'Repo Viewer';$('#rname').title=R?R.name:'';
+/* hashes name the repository and the path (#<repo id>/f/<file>, #<repo id>/d/<folder>), so every page has its own address */
+const encP=p=>p.split('/').map(encodeURIComponent).join('/'),rH=(id,t='d',p='')=>'#'+encP(id)+'/'+t+'/'+encP(p);
+const fH=f=>rH(R.id,'f',f.path),dH=j=>rH(R.id,'d',dirs[j].path);
+function parseHash(h){if(!h)return null;let s;try{s=decodeURIComponent(h)}catch(e){s=h}const lo=s.toLowerCase();let r=null;
+  for(const x of REPOS)if((lo===x.id||lo.startsWith(x.id+'/'))&&(!r||x.id.length>r.id.length))r=x;
+  if(!r)return null;const rest=s.slice(r.id.length+1),t=rest.slice(0,2);return {r,t:t==='f/'?'f':t==='d/'?'d':'',p:rest.slice(2)}}
+function setCrumbs(path,isFile){const w=$('#where');$('#rname').href=R?rH(R.id):'#lib';$('#rname').textContent=R?R.name.split('/').pop():'Repo Viewer';$('#rname').title=R?R.name:'';
   if(path==null){w.innerHTML='';navPaint();return}
   const ps=path?path.split('/'):[];w.innerHTML=ps.map((x,k)=>'<span class="sep">/</span>'+(k===ps.length-1?`<span class="cur">${esc(x)}${isFile?'':'/'}</span>`:`<a href="${dH(dirIdx.get(ps.slice(0,k+1).join('/')))}">${esc(x)}</a>`)).join('');
   w.scrollLeft=w.scrollWidth;navPaint()}
@@ -250,7 +253,7 @@ function build(meta,files,remote){
   byPath=new Map(F.map(f=>[f.path,f]));dirs=[];dirIdx=new Map();ensureDir('');
   for(const f of F)dirs[ensureDir(parent(f.path))].files.push(f.i);
   for(const d of dirs){d.dirs.sort((a,b)=>dirs[a].name.localeCompare(dirs[b].name));d.files.sort((a,b)=>F[a].name.localeCompare(F[b].name))}
-  body.classList.remove('norepo');meta.opened=Date.now();LS.set('gv-repos',REPOS);LS.set('gv-last',meta.id);
+  body.classList.remove('norepo');meta.opened=Date.now();LS.set('gv-repos',REPOS);
 }
 async function importZip(file){
   const st=$('#impst');if(st)st.textContent='Unpacking…';
@@ -262,7 +265,7 @@ async function importZip(file){
     memPut(id,buf);try{navigator.storage?.persist?.()}catch(e){}
     try{await IDB.put(id,buf);if(!await IDB.has(id))throw Error('not written')}catch(e){meta.volatile=1;meta.saveErr=(e&&(e.name&&e.name!=='Error'?e.name:e.message))||'unknown error'}
     REPOS=[meta,...REPOS.filter(r=>r.id!==id)];LS.set('gv-repos',REPOS);
-    closeAdd();build(meta,files);history.replaceState(null,'','#d/');route();
+    closeAdd();build(meta,files);history.replaceState(null,'',rH(meta.id));route();
     toast(meta.volatile?`Loaded, but could not save on this device (${meta.saveErr}). It stays available until the app is closed.`:'Loaded and saved');
   }catch(e){if(st)st.textContent='Could not open the ZIP: '+e.message;else toast('Could not open the ZIP')}
 }
@@ -295,20 +298,20 @@ async function importGitHub(full,branch,targetId){const st=$('#impst');const say
     if(old&&old.kind==='gh'&&old.sha&&old.sha!==g.sha)purgeFiles(old);if(old&&old.kind!=='gh'){try{await IDB.del(old.id)}catch(e){}}
     const meta={id,kind:'gh',full:g.full,branch:g.branch,priv:g.priv,sha:g.sha,name:g.full+(branch?' @'+g.branch:''),size:tree.files.reduce((a,x)=>a+x[1],0),at:Date.now(),n:tree.files.length,truncated:tree.truncated};
     try{await IDB.put(id,tree,'trees')}catch(e){}try{navigator.storage?.persist?.()}catch(e){}
-    REPOS=[meta,...REPOS.filter(r=>r.id!==id)];LS.set('gv-repos',REPOS);closeAdd();build(meta,tree.files,true);history.replaceState(null,'','#d/');route();
+    REPOS=[meta,...REPOS.filter(r=>r.id!==id)];LS.set('gv-repos',REPOS);closeAdd();build(meta,tree.files,true);history.replaceState(null,'',rH(meta.id));route();
     toast(old&&old.sha===g.sha?'Already up to date':tree.truncated?'Opened (GitHub returned a partial file list for this large repository)':'Opened from GitHub')}
   catch(e){say(e.message);if(!st)toast(e.message)}}
 async function purgeFiles(r){try{const d=await IDB.open();const t=d.transaction('files','readwrite'),pre=`${r.full}@${r.sha}:`;t.objectStore('files').delete(IDBKeyRange.bound(pre,pre+'￿'))}catch(e){}}
 async function openRepo(id){
   const meta=REPOS.find(r=>r.id===id);if(!meta){location.hash='lib';return}
-  if(R&&R.id===id&&F.length){R.opened=Date.now();LS.set('gv-repos',REPOS);location.hash='d/';return}
+  if(R&&R.id===id&&F.length){R.opened=Date.now();LS.set('gv-repos',REPOS);location.hash=rH(id);return}
   main.innerHTML='<p class="note">Opening…</p>';
   if(meta.kind==='gh'){let tree=null;try{tree=await IDB.get(id,'trees')}catch(e){}
     if(!tree||tree.sha!==meta.sha){try{tree=await ghTree(meta.full,meta.sha);try{await IDB.put(id,tree,'trees')}catch(e){}}catch(e){history.replaceState(null,'','#lib');route();showLibrary(e.message);return}}
-    build(meta,tree.files,true);keepHash();route();return}
+    build(meta,tree.files,true);if(parseHash(location.hash.slice(1))?.r.id!==id)history.replaceState(null,'',rH(id));route();return}
   let buf=mem.get(id);if(!buf)try{buf=await IDB.get(id)}catch(e){}
   if(!buf){meta.missing=1;LS.set('gv-repos',REPOS);history.replaceState(null,'','#lib');route();showLibrary(`The files of “${meta.name}” are not saved on this device${meta.saveErr?' ('+meta.saveErr+')':''}. Tap Update and choose its ZIP again.`);return}
-  if(meta.missing){delete meta.missing;LS.set('gv-repos',REPOS)}memPut(id,buf);build(meta,fflate.unzipSync(buf));keepHash();route();
+  if(meta.missing){delete meta.missing;LS.set('gv-repos',REPOS)}memPut(id,buf);build(meta,fflate.unzipSync(buf));if(parseHash(location.hash.slice(1))?.r.id!==id)history.replaceState(null,'',rH(id));route();
 }
 async function removeRepo(id){if(!confirmDel(id))return;const rr=REPOS.find(r=>r.id===id);try{await IDB.del(id)}catch(e){}if(rr&&rr.kind==='gh'){try{await IDB.del(id,'trees')}catch(e){}purgeFiles(rr)}REPOS=REPOS.filter(r=>r.id!==id);LS.set('gv-repos',REPOS);if(R&&R.id===id){R=null;body.classList.add('norepo')}paintRepoSel();if(location.hash==='#lib'||!R){history.replaceState(null,'','#lib');route()}}
 const pend=new Set();function confirmDel(id){if(pend.has(id))return true;pend.add(id);toast('Press again to delete');setTimeout(()=>pend.delete(id),3000);return false}
@@ -352,12 +355,11 @@ function showLibrary(msg){
   cur=null;body.classList.add('lib','prose');setCrumbs(null);$('#tree').innerHTML=R?$('#tree').innerHTML:'';
   if(!REPOS.length){main.innerHTML=`<section class="card"><h1>Welcome to Repo Viewer</h1>${addFormHtml(msg)}<div class="acts"><button id="setbtn" class="btn">Settings</button></div></section>${diagHtml}${buildLine()}`;bindAddForm();paintDiag();$('#setbtn').addEventListener('click',()=>openSettings());return}
   main.innerHTML=`<section class="card"><h1>Library</h1><div class="meta">${REPOS.length} repositor${REPOS.length===1?'y':'ies'} saved on this device<span id="stor"></span></div></section>
-  <ul class="list lib">${[...REPOS].sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base',numeric:true})).map(r=>`<li><a href="#" data-open="${esc(r.id)}">${ic('i-dir','dirc')}<span class="nm"><b>${esc(r.name)}</b><small>${r.kind==='gh'?'GitHub · ':'ZIP · '}${r.missing||r.volatile?`<span class="warn">${r.missing?'files not saved on this device — Update to re-import':'not saved on this device'+(r.saveErr?' ('+esc(r.saveErr)+')':'')}</span> · `:''}${r.full?'github.com/'+esc(r.full)+(r.branch?' @'+esc(r.branch):'')+' · ':'not linked to GitHub · '}${r.sha?esc(r.sha.slice(0,7))+' · ':''}${r.n?r.n.toLocaleString()+' files · ':''}${fmt(r.size)} · ${esc(new Date(r.at).toLocaleDateString('en-US'))}</small></span></a><button data-upd="${esc(r.id)}">Update</button><button data-del="${esc(r.id)}">Delete</button></li>`).join('')}</ul>
+  <ul class="list lib">${[...REPOS].sort((a,b)=>a.name.localeCompare(b.name,undefined,{sensitivity:'base',numeric:true})).map(r=>`<li><a href="${esc(rH(r.id))}" data-open="${esc(r.id)}">${ic('i-dir','dirc')}<span class="nm"><b>${esc(r.name)}</b><small>${r.kind==='gh'?'GitHub · ':'ZIP · '}${r.missing||r.volatile?`<span class="warn">${r.missing?'files not saved on this device — Update to re-import':'not saved on this device'+(r.saveErr?' ('+esc(r.saveErr)+')':'')}</span> · `:''}${r.full?'github.com/'+esc(r.full)+(r.branch?' @'+esc(r.branch):'')+' · ':'not linked to GitHub · '}${r.sha?esc(r.sha.slice(0,7))+' · ':''}${r.n?r.n.toLocaleString()+' files · ':''}${fmt(r.size)} · ${esc(new Date(r.at).toLocaleDateString('en-US'))}</small></span></a><button data-upd="${esc(r.id)}">Update</button><button data-del="${esc(r.id)}">Delete</button></li>`).join('')}</ul>
   <div class="acts"><button id="addbtn" class="btn pri">+ Add repository</button><button id="setbtn" class="btn">Settings</button></div>${msg?`<p class="meta">${esc(msg)}</p>`:''}${diagHtml}${buildLine()}`;
   paintDiag();
   $('#addbtn').addEventListener('click',()=>openAdd());$('#setbtn').addEventListener('click',()=>openSettings());
   navigator.storage?.estimate?.().then(e=>{const el=$('#stor');if(el&&e&&e.quota)el.textContent=` · storage ${fmt(e.usage||0)} used of ${fmt(e.quota)}`}).catch(()=>{});
-  main.querySelectorAll('[data-open]').forEach(a=>a.addEventListener('click',e=>{e.preventDefault();openRepo(a.dataset.open)}));
   main.querySelectorAll('[data-upd]').forEach(b=>b.addEventListener('click',()=>{const r=REPOS.find(x=>x.id===b.dataset.upd);if(!r)return;if(r.kind==='gh'){toast('Checking GitHub…');importGitHub(r.full,r.id.includes('#')?r.branch:'',r.id)}else openAdd(r)}));
   main.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>removeRepo(b.dataset.del)));
 }
@@ -688,9 +690,10 @@ async function trView(f,bd,start,fallback){
 }
 function route(){navSaveY();closePop();body.classList.remove('nav');const h=location.hash.slice(1),keep=pendingLine;let m;
   body.classList.remove('lib');$('#tb').disabled=$('#sb').disabled=false;
-  if(!h||h==='lib'||h==='add'||!R){showLibrary();paintRepoSel();$('#tb').disabled=$('#sb').disabled=true;if(h==='add'){history.replaceState(null,'','#lib');openAdd()}}
-  else{const t=h.slice(0,2),p=h.slice(2).split('/').map(x=>{try{return decodeURIComponent(x)}catch(e){return x}}).join('/');
-    if(t==='f/'&&byPath.has(p))showFile(byPath.get(p));else if(t==='d/'&&dirIdx.has(p))showDir(dirs[dirIdx.get(p)]);else showDir(dirs[0])}
+  const L=h==='lib'||h==='add'?null:parseHash(h);
+  if(!L){showLibrary(h&&h!=='lib'&&h!=='add'?'That address is not a repository in your library.':'');paintRepoSel();$('#tb').disabled=$('#sb').disabled=true;if(h==='add'){history.replaceState(null,'','#lib');openAdd()}}
+  else if(!R||R.id!==L.r.id){openRepo(L.r.id);return}
+  else if(L.t==='f'&&byPath.has(L.p))showFile(byPath.get(L.p));else if(L.t==='d'&&dirIdx.has(L.p))showDir(dirs[dirIdx.get(L.p)]);else showDir(dirs[0]);
   if(!keep)window.scrollTo(0,0)}
 addEventListener('hashchange',route);
 $('#tree').addEventListener('click',e=>{const b=e.target.closest('button[data-d]');if(!b)return;const p=dirs[+b.dataset.d].path;open.has(p)?open.delete(p):open.add(p);renderTree()});
@@ -766,7 +769,7 @@ function paintDiag(){const el=$('#diag');if(!el)return;const pre=el.querySelecto
   el.querySelector('#dpersist').addEventListener('click',async()=>{let r;try{r=await navigator.storage.persist()}catch(e){r='error: '+e.name}toast('persist() → '+r);pre.textContent=await diagText()})}
 if('serviceWorker' in navigator&&/^(https:|http:\/\/localhost)/.test(location.href))navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(!window.fflate)main.innerHTML='<p class="note">Could not load libraries. Check your connection and reload.</p>';
-else{paintRepoSel();const last=LS.get('gv-last',null);if(!location.hash)route();else if(last&&REPOS.some(r=>r.id===last))openRepo(last);else if(REPOS[0])openRepo(REPOS[0].id);else route()}
+else{paintRepoSel();route()}
 }
 </script>
 </body>
