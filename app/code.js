@@ -491,19 +491,8 @@ const loadLang = n =>
       );
 function langOf(name) {
   if (!window.hljs) return null;
-  const l = name.toLowerCase();
-  const k =
-    l === 'dockerfile' || l.startsWith('dockerfile.') || l.endsWith('.dockerfile')
-      ? 'dockerfile'
-      : l === 'makefile' || l === 'gnumakefile'
-        ? 'makefile'
-        : l === '.emacs' || l === '_emacs' || l === 'cask'
-          ? 'lisp'
-          : l === 'cmakelists.txt'
-            ? 'cmake'
-            : l === '.vimrc' || l === '_vimrc'
-              ? 'vim'
-              : null;
+  const l = name.toLowerCase(),
+    k = l.startsWith('dockerfile.') || l.endsWith('.dockerfile') ? 'dockerfile' : NAMED[l]?.[0];
   const e = extOf(l),
     g = k || LMAP[e] || XLANG[e] || e;
   return g && (hljs.getLanguage(g) || Object.values(XLANG).includes(g)) ? g : null;

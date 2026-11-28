@@ -154,11 +154,22 @@ const OL_EXT = {
   exs: 'ex',
   hs: 'hs',
 };
+/* file names that give their language without an extension: [highlight.js language, outline family] */
+const NAMED = {
+  makefile: ['makefile', 'make'],
+  gnumakefile: ['makefile', 'make'],
+  '.emacs': ['lisp', 'lisp'],
+  _emacs: ['lisp', 'lisp'],
+  cask: ['lisp', 'lisp'],
+  dockerfile: ['dockerfile'],
+  'cmakelists.txt': ['cmake'],
+  '.vimrc': ['vim'],
+  _vimrc: ['vim'],
+};
 function olFamily(name) {
-  const l = name.toLowerCase();
-  if (l === 'makefile' || l === 'gnumakefile' || extOf(l) === 'mk') return 'make';
-  if (l === '.emacs' || l === 'cask') return 'lisp';
-  return OL_EXT[extOf(l)] || null;
+  const l = name.toLowerCase(),
+    e = extOf(l);
+  return NAMED[l]?.[1] || (e === 'mk' ? 'make' : OL_EXT[e]) || null;
 }
 function mdHeads(text) {
   const out = [],
