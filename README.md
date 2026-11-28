@@ -34,6 +34,9 @@ GitHub and Anthropic.
 
 ## Notes
 
+- Every page has its own address: `#gh/<owner>/<repo>[@<branch>]/<path>` for GitHub repositories and
+  `#zip/<name>/<path>` for imported ZIPs; folders end with `/`. A GitHub address for a repository that is not
+  in the library offers to open it from GitHub.
 - Full-text search and go-to-definition download every text file of a GitHub repository the first time
   (shown as progress); later searches use the on-device cache.
 - Storage is per browser and per Home Screen app. Library → *Storage diagnostics* shows whether data survives
