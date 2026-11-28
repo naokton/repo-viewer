@@ -34,6 +34,8 @@ GitHub and Anthropic.
 
 ## Notes
 
+- Every file and folder has its own link to bookmark or share. Links to GitHub repositories also open on
+  other devices.
 - Full-text search and go-to-definition download every text file of a GitHub repository the first time
   (shown as progress); later searches use the on-device cache.
 - Storage is per browser and per Home Screen app. Library → *Storage diagnostics* shows whether data survives
