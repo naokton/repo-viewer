@@ -89,19 +89,6 @@ function paintDiag() {
     },
     { once: false },
   );
-  el.querySelector('#dcopy').addEventListener('click', async () =>
-    copy(pre.textContent || (await diagText()), 'Diagnostics copied'),
-  );
-  el.querySelector('#dpersist').addEventListener('click', async () => {
-    let r;
-    try {
-      r = await navigator.storage.persist();
-    } catch (e) {
-      r = 'error: ' + e.name;
-    }
-    toast('persist() → ' + r);
-    pre.textContent = await diagText();
-  });
 }
 if ('serviceWorker' in navigator && /^(https:|http:\/\/localhost)/.test(location.href))
   navigator.serviceWorker.register('sw.js').catch(() => {});

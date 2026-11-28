@@ -147,6 +147,32 @@ async function mockApis(page) {
     await expect('bare address shows the Library', '', '2 repositories');
     await page.click('#main a[href="#zip/demo/"]');
     await expect('Library link opens the repository', '#zip/demo/', '5 files');
+    // buttons handled by the shared data-act listener
+    const sheet = async (name, want) => {
+      await page
+        .waitForFunction(
+          w =>
+            !document.querySelector('#addsheet').hidden && document.querySelector('#addsheet').textContent.includes(w),
+          want,
+          { timeout: 5000 },
+        )
+        .catch(() => assert.fail(`${name}: sheet with "${want}" did not open`));
+      await page.click('#ax');
+      passed++;
+    };
+    await page.click('#gedit');
+    await sheet('Update… in a repository', 'Update demo');
+    await go('#lib');
+    await page.click('#setbtn');
+    await sheet('Settings button', 'Anthropic API key');
+    await page.click('#main button[data-act="update"][data-id="other"]');
+    await sheet('Library Update button', 'Update other');
+    await page.click('#diag summary');
+    await page.click('#dpersist');
+    await page.waitForFunction(() => /persist\(\) →/.test(document.querySelector('#toast').textContent));
+    passed++;
+    await go('#zip/demo/');
+    await expect('back in the repository', '#zip/demo/', '5 files');
 
     await page.click('#sb');
     await page.fill('#q', 'a b');
@@ -191,6 +217,12 @@ async function mockApis(page) {
     await page.click('.seg button[data-v="translate"]');
     await page.click('#trgo');
     await expect('translation streams in', '#zip/other/notes.md', 'こんにちは');
+
+    await go('#lib');
+    await page.click('#main button[data-act="remove"][data-id="other"]');
+    await page.click('#main button[data-act="remove"][data-id="other"]');
+    await expect('Delete pressed twice removes the repository', '#lib', '2 repositories');
+    assert(!(await page.$('#main button[data-id="other"]')), 'other is still listed');
 
     assert.deepStrictEqual(errors, [], 'page errors');
     console.log(`ok: ${passed} steps passed`);

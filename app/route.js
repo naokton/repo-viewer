@@ -37,11 +37,44 @@ function showGhOffer(L) {
   if (!full) return false;
   libView();
   main.innerHTML = `<section class="card"><h1>Open from GitHub</h1><p><b>${esc(full)}</b>${br ? ' @ ' + esc(br) : ''} is not in your library yet. Files are downloaded as you open them and kept on this device.</p>
-  <div class="acts"><button id="ghgo" class="btn pri">Open from GitHub</button><a class="btn" href="#lib">Library</a></div><p id="impst" class="meta" role="status"></p></section>`;
-  $('#ghgo').addEventListener('click', () => importGitHub(full, br, null));
+  <div class="acts"><button id="ghgo" class="btn pri" data-act="ghopen" data-full="${esc(full)}" data-br="${esc(br)}">Open from GitHub</button><a class="btn" href="#lib">Library</a></div><p id="impst" class="meta" role="status"></p></section>`;
   return true;
 }
 addEventListener('hashchange', route);
+/* buttons in the main view carry data-act="<name>"; one listener runs ACTIONS[name](button), so redraws need no rebinding */
+const ACTIONS = {
+  settings: () => openSettings(),
+  add: () => openAdd(),
+  edit: () => openAdd(R),
+  update: b => {
+    const r = REPOS.find(x => x.id === b.dataset.id);
+    if (!r) return;
+    if (r.kind === 'gh') {
+      toast('Checking GitHub…');
+      importGitHub(r.full, r.id.includes('#') ? r.branch : '', r.id);
+    } else openAdd(r);
+  },
+  remove: b => removeRepo(b.dataset.id),
+  ghopen: b => importGitHub(b.dataset.full, b.dataset.br, null),
+  diagcopy: async b => {
+    const pre = b.closest('.diag').querySelector('pre');
+    copy(pre.textContent || (await diagText()), 'Diagnostics copied');
+  },
+  diagpersist: async b => {
+    let r;
+    try {
+      r = await navigator.storage.persist();
+    } catch (e) {
+      r = 'error: ' + e.name;
+    }
+    toast('persist() → ' + r);
+    b.closest('.diag').querySelector('pre').textContent = await diagText();
+  },
+};
+main.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (b && main.contains(b)) ACTIONS[b.dataset.act]?.(b);
+});
 $('#tree').addEventListener('click', e => {
   const b = e.target.closest('button[data-d]');
   if (!b) return;
