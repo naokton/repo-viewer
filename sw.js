@@ -1,6 +1,6 @@
 // Repo Viewer service worker: network first, cached copy when offline.
-const CACHE='rv-3f9c2a71b4';
-const SHELL=['./','index.html','manifest.webmanifest','lib/fflate.js','lib/marked.js','lib/purify.js','lib/highlight.min.js','app/core.js','app/repos.js','app/views.js','app/outline.js','app/claude.js','app/code.js','app/file.js','app/route.js','app/finder.js','app/start.js','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png'];
+const CACHE='rv-8d41e6c0a2';
+const SHELL=['./','index.html','manifest.webmanifest','app/style.css','lib/fflate.js','lib/marked.js','lib/purify.js','lib/highlight.min.js','app/core.js','app/repos.js','app/views.js','app/outline.js','app/claude.js','app/code.js','app/file.js','app/route.js','app/finder.js','app/start.js','icons/icon-180.png','icons/icon-192.png','icons/icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||u.origin!==location.origin)return;
