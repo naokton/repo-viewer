@@ -143,6 +143,8 @@ for (const src of [
     await page.goBack();
     await expect('Back returns to the folder', '#zip/demo/src/my dir/', 'a b.js');
     await go('#zip/demo/README.md');
+    await page.waitForSelector('#nb:not([disabled])');
+    passed++; // the in-app Back button knows the file shown before
     await page.click('.md a[href$="a%20b.js"]');
     await expect('relative Markdown link', '#zip/demo/src/my dir/a b.js', 'function');
 
@@ -191,10 +193,17 @@ for (const src of [
     passed++;
     await page.click('#finder .tabs button[data-m="text"]');
     await page.fill('#q', 'foo');
-    await page.waitForSelector('#res li a[href*="a%20b.js"]');
+    await page.waitForSelector('#res li a[href$="a%20b.js:1"]'); // a content hit links to its line
     passed++;
-    await page.click('#res li a');
-    await expect('content search result opens the file', '#zip/demo/src/my dir/a b.js', 'function');
+    await page.click('#res li a[href$=":1"]');
+    await expect('content search result opens the file at its line', '#zip/demo/src/my dir/a b.js:1', 'function');
+    await page.reload();
+    await page.waitForSelector('#body .lines .n.hl');
+    passed++; // the line in the address is highlighted after a reload
+    await go('#zip/demo/README.md:3');
+    await expect('a Markdown file with a line opens in Source view', '#zip/demo/README.md:3', 'See [the code]');
+    await page.waitForSelector('#body .lines .n.hl');
+    passed++;
 
     await go('#zip/demo/docs/diagram.md');
     await page.waitForSelector('.md .mmd svg', { timeout: 15000 });

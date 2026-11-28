@@ -2,12 +2,12 @@
 import { $, LS, applyFs, body, copy, esc, fmt, main, parent, prefs, savePrefs } from './core.js';
 import { isMd, langOf, loadLang } from './types.js';
 import { R, blobUrl, ghLink, navPush, setView } from './state.js';
-import { setCrumbs } from './route.js';
+import { navPaint, setCrumbs } from './route.js';
 import { loadFile, needsLoad } from './repos.js';
 import { expandTo, renderMd, renderTree, splitLines } from './views.js';
 import { markLine, setupOutline } from './code.js';
 import { trView } from './translate.js';
-/* signal: aborts when the next view starts; o: see route() */
+/* signal: aborts when the next view starts; o: see route(), plus line: the line the address points at */
 export async function showFile(f, signal, o = {}) {
   setView(f, null);
   setCrumbs(f.path, true);
@@ -22,7 +22,8 @@ export async function showFile(f, signal, o = {}) {
     }
     if (signal.aborted) return;
   }
-  if (o.push !== false) navPush(f.path);
+  if (o.push !== false) navPush(f.path, o.line);
+  navPaint();
   expandTo(parent(f.path));
   renderTree();
   LS.set('gv-r-' + R.id, [f.path, ...LS.get('gv-r-' + R.id, []).filter(p => p !== f.path)].slice(0, 10));
