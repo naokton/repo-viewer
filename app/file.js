@@ -1,14 +1,40 @@
 // Repo Viewer: File view and Markdown translation.
+import {
+  $,
+  IDB,
+  LS,
+  MODELS,
+  SECRETS,
+  applyFs,
+  body,
+  copy,
+  curModel,
+  esc,
+  fmt,
+  isMd,
+  main,
+  parent,
+  prefs,
+  savePrefs,
+  splitFm,
+} from './core.js';
+import { R, blobUrl, cur, ghLink, navPush, setView } from './state.js';
+import { setCrumbs } from './route.js';
+import { loadFile, needsLoad, openSettings } from './repos.js';
+import { expandTo, renderMd, renderTree, splitLines } from './views.js';
+import { clearOL, langOf, loadLang, markLine, setupOutline } from './code.js';
+import { claudeStream } from './claude.js';
+/* the translation being streamed, so a new view can stop it */
+let TR = null;
 const stopTr = () => {
   if (TR) TR.abort();
   TR = null;
 };
 /* o: see route() */
-async function showFile(f, o = {}) {
+export async function showFile(f, o = {}) {
   stopTr();
   clearOL();
-  cur = f;
-  curDir = null;
+  setView(f, null);
   setCrumbs(f.path, true);
   if (needsLoad(f)) {
     main.innerHTML = `<p class="note">Loading ${esc(f.name)}…</p>`;

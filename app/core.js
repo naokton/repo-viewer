@@ -1,10 +1,10 @@
-// Repo Viewer: Shared helpers, preferences, theme, keys, on-device storage, addresses, history.
-const $ = s => document.querySelector(s),
+// Repo Viewer: Shared helpers, preferences, theme, keys and on-device storage. Imports nothing from the app.
+export const $ = s => document.querySelector(s),
   main = $('#main'),
   body = document.body;
-const esc = s =>
+export const esc = s =>
   String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const LS = {
+export const LS = {
   get(k, d) {
     try {
       const v = localStorage.getItem(k);
@@ -21,7 +21,7 @@ const LS = {
 };
 let BUILDID = null;
 const bidText = () => (BUILDID ? ' · #' + BUILDID : '');
-const buildLine = () => {
+export const buildLine = () => {
   setTimeout(paintBuild);
   return `<p class="build">Repo Viewer<span class="bid">${bidText()}</span></p>`;
 };
@@ -30,9 +30,16 @@ async function paintBuild() {
   if (BUILDID === null) {
     BUILDID = '';
     try {
+      /* the page and every app module it loaded, in a fixed order */
       const urls = [
         'index.html',
-        ...[...document.scripts].map(x => x.getAttribute('src')).filter(x => x && x.startsWith('app/')),
+        ...new Set(
+          performance
+            .getEntriesByType('resource')
+            .map(e => e.name)
+            .filter(u => /\/app\/[\w-]+\.js$/.test(new URL(u).pathname))
+            .sort(),
+        ),
       ];
       const parts = await Promise.all(
         urls.map(u =>
@@ -52,34 +59,34 @@ async function paintBuild() {
   }
   document.querySelectorAll('.build .bid').forEach(e => (e.textContent = bidText()));
 }
-const MODELS = [
+export const MODELS = [
   ['claude-haiku-5-5', 'Haiku 5.5'],
   ['claude-sonnet-5-5', 'Sonnet 5.5'],
   ['claude-opus-5-5', 'Opus 5.5'],
   ['claude-fable-5-2', 'Fable 5.2'],
 ];
-const curModel = () => MODELS.find(m => m[0] === prefs.model) || MODELS[1];
-const prefs = Object.assign(
+export const curModel = () => MODELS.find(m => m[0] === prefs.model) || MODELS[1];
+export const prefs = Object.assign(
   { wrap: false, fs: 14, md: 'preview', effort: 'medium', model: 'claude-sonnet-5-5' },
   LS.get('gv-prefs', {}),
 );
-const savePrefs = () => LS.set('gv-prefs', prefs);
+export const savePrefs = () => LS.set('gv-prefs', prefs);
 const root = document.documentElement;
-const applyFs = () => root.style.setProperty('--fs', prefs.fs + 'px');
+export const applyFs = () => root.style.setProperty('--fs', prefs.fs + 'px');
 applyFs();
-const effTheme = () =>
+export const effTheme = () =>
   root.dataset.userTheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-const THEMES = ['auto', 'light', 'dark'],
+export const THEMES = ['auto', 'light', 'dark'],
   TNAME = { auto: 'Auto', light: 'Light', dark: 'Dark' },
   TICON = { auto: '#i-auto', light: '#i-sun', dark: '#i-moon' };
-const curTheme = () => (THEMES.includes(prefs.theme) ? prefs.theme : 'auto');
-const nextTheme = () => THEMES[(THEMES.indexOf(curTheme()) + 1) % THEMES.length];
-function applyTheme() {
+export const curTheme = () => (THEMES.includes(prefs.theme) ? prefs.theme : 'auto');
+export const nextTheme = () => THEMES[(THEMES.indexOf(curTheme()) + 1) % THEMES.length];
+export function applyTheme() {
   const t = curTheme();
   if (t === 'auto') delete root.dataset.userTheme;
   else root.dataset.userTheme = t;
 }
-function paintTheme() {
+export function paintTheme() {
   const b = document.getElementById('th');
   if (!b) return;
   const t = curTheme(),
@@ -90,7 +97,7 @@ function paintTheme() {
   b.setAttribute('aria-label', lbl);
 }
 applyTheme();
-const SECRETS = {
+export const SECRETS = {
   k: n => 'gv-sec-' + n,
   get(n) {
     try {
@@ -114,7 +121,7 @@ const SECRETS = {
     } catch (e) {}
   },
 };
-const IDB = {
+export const IDB = {
   db: null,
   async open() {
     if (!this.db)
@@ -171,24 +178,7 @@ const IDB = {
     return this.op(st, 'readwrite', s => s.delete(IDBKeyRange.bound(prefix, prefix + '\uffff')));
   },
 };
-let TR = null;
-/* everything derived from the open repository; build() replaces it as a whole */
-const repoData = () => ({
-  files: [],
-  byPath: new Map(),
-  dirs: [],
-  dirIdx: new Map(),
-  blobs: new Map(),
-  open: new Set(['']),
-  index: null,
-});
-let RD = repoData();
-let curDir = null,
-  REPOS = LS.get('gv-repos', []),
-  R = null,
-  cur = null,
-  mem = new Map(); /* ZIPs that could not be saved on the device: their only copy until the app is closed */
-const MIME = {
+export const MIME = {
   png: 'image/png',
   jpg: 'image/jpeg',
   jpeg: 'image/jpeg',
@@ -200,17 +190,17 @@ const MIME = {
 };
 const UTF8 = new TextDecoder('utf-8');
 /* let the browser paint and handle input during a long loop */
-const tick = () => new Promise(r => setTimeout(r));
+export const tick = () => new Promise(r => setTimeout(r));
 /* a file's text, or null when its first 8000 bytes hold a NUL (binary) */
-const textOf = b => (b.subarray(0, 8000).includes(0) ? null : UTF8.decode(b));
+export const textOf = b => (b.subarray(0, 8000).includes(0) ? null : UTF8.decode(b));
 /* front matter between "---" lines: [whole block, rest, inner text] */
-const splitFm = t => {
+export const splitFm = t => {
   const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
   return m ? [m[0], t.slice(m[0].length), m[1]] : ['', t, ''];
 };
 /* load a script once; a failed load is forgotten so the next call retries */
 const scriptP = new Map();
-function loadScript(src) {
+export function loadScript(src) {
   if (!scriptP.has(src))
     scriptP.set(
       src,
@@ -228,8 +218,8 @@ function loadScript(src) {
     );
   return scriptP.get(src);
 }
-const extOf = n => (n.includes('.') ? n.split('.').pop().toLowerCase() : '');
-const fmt = n =>
+export const extOf = n => (n.includes('.') ? n.split('.').pop().toLowerCase() : '');
+export const fmt = n =>
   n < 1024
     ? n + ' B'
     : n < 1048576
@@ -237,11 +227,11 @@ const fmt = n =>
       : n < 1073741824
         ? (n / 1048576).toFixed(1) + ' MB'
         : (n / 1073741824).toFixed(1) + ' GB';
-const isMd = p => /\.(md|markdown|mdx)$/i.test(p);
-const icon = f => (f.kind === 'i' ? 'i-img' : isMd(f.path) ? 'i-md' : 'i-file');
-const ic = (id, c = '') => `<svg class="ic ${c}"><use href="#${id}"/></svg>`;
-const parent = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
-const cleanFull = v => {
+export const isMd = p => /\.(md|markdown|mdx)$/i.test(p);
+export const icon = f => (f.kind === 'i' ? 'i-img' : isMd(f.path) ? 'i-md' : 'i-file');
+export const ic = (id, c = '') => `<svg class="ic ${c}"><use href="#${id}"/></svg>`;
+export const parent = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
+export const cleanFull = v => {
   v = (v || '')
     .trim()
     .replace(/^https?:\/\/(www\.)?github\.com\//i, '')
@@ -252,145 +242,27 @@ const cleanFull = v => {
   return /^[\w.-]+\/[\w.-]+$/.test(v) ? v : '';
 };
 /* URL helpers: encode each path segment (keeping "/"), and decode without throwing on a stray "%" */
-const encPath = p => p.split('/').map(encodeURIComponent).join('/');
-const decUri = s => {
+export const encPath = p => p.split('/').map(encodeURIComponent).join('/');
+export const decUri = s => {
   try {
     return decodeURIComponent(s);
   } catch (e) {
     return s;
   }
 };
-const gh = (p, dir) =>
-  R && R.full ? `https://github.com/${R.full}/${dir ? 'tree' : 'blob'}/${R.sha || 'HEAD'}/${encPath(p)}` : '';
-/* a link to the file or folder on GitHub, or nothing when the repository is not linked to GitHub */
-const ghLink = (p, label, dir) =>
-  R && R.full ? `<a href="${gh(p, dir)}" target="_blank" rel="noopener">${label} ↗</a>` : '';
-/* hashes name the source, the repository and the path: #gh/<owner>/<repo>[@<branch>]/<path> or #zip/<name>/<path>;
-   folders end with "/", so every page has its own address */
-const encP = p => encPath(p).replace(/%40/g, '@');
-const rKey = r => (r.kind === 'gh' ? r.id.replace('#', '@') : r.id),
-  rSrc = r => (r.kind === 'gh' ? 'gh' : 'zip');
-const rH = (r, p = '', dir = true) => '#' + rSrc(r) + '/' + encP(rKey(r) + (p ? '/' + p : '')) + (dir ? '/' : '');
-const fH = f => f.h || (f.h = rH(R, f.path, false)),
-  dH = p => rH(R, p);
-/* a hash names a repository already in the library ({r,p}), or a source and an unknown name ({src,s}) */
-function parseHash(h) {
-  const m = /^(gh|zip)\/(.+)$/.exec(h || '');
-  if (!m) return null;
-  const s = decUri(m[2]);
-  const lo = s.toLowerCase();
-  let r = null,
-    n = 0;
-  for (const x of REPOS) {
-    const k = rKey(x).toLowerCase();
-    if (k.length > n && (lo === k || lo.startsWith(k + '/'))) {
-      r = x;
-      n = k.length;
-    }
-  }
-  return r ? { r, p: s.slice(n + 1).replace(/\/+$/, '') } : { src: m[1], s };
-}
-/* after importing, show the repository, keeping the address if it already points into it */
-const enter = m => {
-  if (parseHash(location.hash.slice(1))?.r !== m) history.replaceState(null, '', rH(m));
-  route();
-};
-const saveRepos = () => LS.set('gv-repos', REPOS);
-/* back to the library, optionally with a message */
-function toLib(msg) {
-  history.replaceState(null, '', '#lib');
-  route();
-  if (msg) showLibrary(msg);
-}
-const libView = () => {
-  clearOL();
-  cur = null;
-  body.classList.add('lib', 'prose');
-  setCrumbs(null);
-  $('#tb').disabled = $('#sb').disabled = true;
-};
-function setCrumbs(path, isFile) {
-  const w = $('#where');
-  $('#rname').href = R ? rH(R) : '#lib';
-  $('#rname').textContent = R ? R.name.split('/').pop() : 'Repo Viewer';
-  $('#rname').title = R ? R.name : '';
-  if (path == null) {
-    w.innerHTML = '';
-    navPaint();
-    return;
-  }
-  const ps = path ? path.split('/') : [];
-  w.innerHTML = ps
-    .map(
-      (x, k) =>
-        '<span class="sep">/</span>' +
-        (k === ps.length - 1
-          ? `<span class="cur">${esc(x)}${isFile ? '' : '/'}</span>`
-          : `<a href="${dH(ps.slice(0, k + 1).join('/'))}">${esc(x)}</a>`),
-    )
-    .join('');
-  w.scrollLeft = w.scrollWidth;
-  navPaint();
-}
-let NAV = { s: [], i: -1 };
-function navPush(p, force) {
-  const t = NAV.s[NAV.i];
-  if (t && t.p === p && !force) return;
-  NAV.s = NAV.s.slice(0, NAV.i + 1);
-  NAV.s.push({ p });
-  if (NAV.s.length > 100) NAV.s.shift();
-  NAV.i = NAV.s.length - 1;
-}
-function navSaveY() {
-  const e = NAV.s[NAV.i];
-  if (e && cur && e.p === cur.path) e.y = scrollY;
-}
-const navTarget = d => (cur ? NAV.i + d : d < 0 ? NAV.i : NAV.i + 1);
-function navPaint() {
-  const ok = d => {
-    const j = navTarget(d);
-    return !!R && j >= 0 && j < NAV.s.length && RD.byPath.has(NAV.s[j].p);
-  };
-  $('#nb').disabled = !ok(-1);
-  $('#nf').disabled = !ok(1);
-}
-function navGo(d) {
-  const j = navTarget(d),
-    e = NAV.s[j],
-    f = e && RD.byPath.get(e.p);
-  if (!f || $(d < 0 ? '#nb' : '#nf').disabled) return;
-  navSaveY();
-  closePop();
-  NAV.i = j;
-  if (cur === f) {
-    scrollTo(0, e.y || 0);
-    navPaint();
-    return;
-  }
-  history.replaceState(null, '', fH(f));
-  route({ y: e.y ?? null, push: false });
-}
-function toast(t) {
+export function toast(t) {
   const e = $('#toast');
   e.textContent = t;
   e.hidden = false;
   clearTimeout(toast.t);
   toast.t = setTimeout(() => (e.hidden = true), 1800);
 }
-const copy = (t, msg) =>
+export const copy = (t, msg) =>
   navigator.clipboard.writeText(t).then(
     () => toast(msg),
     () => toast('Copy failed'),
   );
-function ensureDir(p) {
-  if (RD.dirIdx.has(p)) return RD.dirIdx.get(p);
-  const i = RD.dirs.length;
-  RD.dirs.push({ i, path: p, name: p.split('/').pop(), dirs: [], files: [] });
-  RD.dirIdx.set(p, i);
-  if (p !== '') RD.dirs[ensureDir(parent(p))].dirs.push(i);
-  return i;
-}
-function resolve(base, rel) {
+export function resolve(base, rel) {
   const parts = (rel.startsWith('/') ? '' : base).split('/').filter(Boolean);
   for (const s of rel.split('/').map(decUri)) {
     if (!s || s === '.') continue;
@@ -399,15 +271,7 @@ function resolve(base, rel) {
   }
   return parts.join('/');
 }
-function blobUrl(f) {
-  if (!RD.blobs.has(f.path))
-    RD.blobs.set(
-      f.path,
-      URL.createObjectURL(new Blob([f.bytes], { type: MIME[extOf(f.name)] || 'application/octet-stream' })),
-    );
-  return RD.blobs.get(f.path);
-}
-function zipSha(u) {
+export function zipSha(u) {
   for (let i = u.length - 22; i >= Math.max(0, u.length - 65600); i--)
     if (u[i] === 80 && u[i + 1] === 75 && u[i + 2] === 5 && u[i + 3] === 6) {
       const n = u[i + 20] | (u[i + 21] << 8),
@@ -416,7 +280,7 @@ function zipSha(u) {
     }
   return '';
 }
-const commonTop = ps => {
+export const commonTop = ps => {
   const t = ps[0] && ps[0].split('/')[0];
   return t && ps.every(p => p.startsWith(t + '/')) ? t : '';
 };

@@ -1,13 +1,35 @@
 // Repo Viewer: Repositories: ZIP and GitHub import, open, remove, add sheet, settings.
-/* ---------- repos: import, store, open ---------- */
+import {
+  $,
+  IDB,
+  LS,
+  MIME,
+  SECRETS,
+  body,
+  buildLine,
+  cleanFull,
+  commonTop,
+  encPath,
+  esc,
+  extOf,
+  fmt,
+  ic,
+  main,
+  parent,
+  prefs,
+  textOf,
+  toast,
+  zipSha,
+} from './core.js';
+import { R, RD, REPOS, cur, ensureDir, rH, saveRepos, setRepo, setRepos } from './state.js';
+import { enter, libView, route, toLib } from './route.js';
+import { diagHtml, paintDiag } from './diag.js';
+/* ZIPs that could not be saved on the device: their only copy until the app is closed */
+const mem = new Map();
 const BIN_EXT =
   /^(zip|gz|tgz|bz2|xz|7z|rar|jar|war|class|exe|dll|so|dylib|a|o|obj|bin|dat|pdf|woff2?|ttf|otf|eot|mp3|mp4|m4a|mov|avi|webm|wav|flac|ogg|psd|ai|sketch|fig|xcf|blend|pyc|wasm|db|sqlite|ico|icns|heic)$/;
 function build(meta, files, remote) {
-  RD.blobs.forEach(u => URL.revokeObjectURL(u));
-  R = meta;
-  RD = repoData();
-  cur = null;
-  NAV = { s: [], i: -1 };
+  setRepo(meta);
   if (remote) {
     RD.files = files
       .slice()
@@ -48,8 +70,7 @@ function addRepo(meta, files, remote) {
   try {
     navigator.storage?.persist?.();
   } catch (e) {}
-  REPOS = [meta, ...REPOS.filter(r => r.id !== meta.id)];
-  saveRepos();
+  setRepos([meta, ...REPOS.filter(r => r.id !== meta.id)]);
   closeAdd();
   build(meta, files, remote);
   enter(meta);
@@ -150,9 +171,9 @@ async function ghTree(full, sha) {
   };
 }
 const fileKey = f => `${R.full}@${R.sha}:${f.path}`;
-const needsLoad = f => f && f.remote && ((f.kind === 't' && f.text == null) || (f.kind === 'i' && !f.bytes));
+export const needsLoad = f => f && f.remote && ((f.kind === 't' && f.text == null) || (f.kind === 'i' && !f.bytes));
 const loading = new Map();
-function loadFile(f) {
+export function loadFile(f) {
   if (!needsLoad(f)) return Promise.resolve();
   const key = fileKey(f);
   if (loading.has(key)) return loading.get(key);
@@ -182,7 +203,7 @@ function loadFile(f) {
   return p;
 }
 /* load the texts of a list of files; returns the ones that turned out to be text */
-async function ensureTexts(list, onProg, isStale) {
+export async function ensureTexts(list, onProg, isStale) {
   const todo = list.filter(needsLoad);
   let done = 0,
     k = 0;
@@ -203,7 +224,7 @@ async function ensureTexts(list, onProg, isStale) {
   await Promise.all(Array.from({ length: Math.min(8, todo.length) }, worker));
   return list.filter(f => f.kind === 't' && f.text != null);
 }
-async function importGitHub(full, branch, targetId) {
+export async function importGitHub(full, branch, targetId) {
   const st = $('#impst');
   const say = t => {
     if (st) st.textContent = t;
@@ -254,7 +275,7 @@ async function importGitHub(full, branch, targetId) {
   }
 }
 const purgeFiles = r => IDB.delPrefix(`${r.full}@${r.sha}:`, 'files').catch(() => {});
-async function openRepo(id) {
+export async function openRepo(id) {
   const meta = REPOS.find(r => r.id === id);
   main.innerHTML = '<p class="note">Opening…</p>';
   if (meta.kind === 'gh') {
@@ -295,7 +316,7 @@ async function openRepo(id) {
   build(meta, fflate.unzipSync(buf));
   route();
 }
-async function removeRepo(id) {
+export async function removeRepo(id) {
   if (!confirmDel(id)) return;
   const rr = REPOS.find(r => r.id === id);
   mem.delete(id);
@@ -308,10 +329,9 @@ async function removeRepo(id) {
     } catch (e) {}
     purgeFiles(rr);
   }
-  REPOS = REPOS.filter(r => r.id !== id);
-  saveRepos();
+  setRepos(REPOS.filter(r => r.id !== id));
   if (R && R.id === id) {
-    R = null;
+    setRepo(null);
     body.classList.add('norepo');
   }
   if (location.hash === '#lib' || !R) toLib();
@@ -377,7 +397,7 @@ function sheet(kind, title, html) {
   $('#sfx').innerHTML = '';
   $('#addsheet').hidden = false;
 }
-function openAdd(r = null) {
+export function openAdd(r = null) {
   addTarget = r ? r.id : null;
   LS.set('gv-own', { full: (r && r.full) || '', br: (r && r.branch) || '' });
   if (!REPOS.length) {
@@ -408,7 +428,7 @@ function openAdd(r = null) {
     route();
   });
 }
-function openSettings(msg) {
+export function openSettings(msg) {
   addTarget = null;
   const row = (id, sec, label, ph, help) =>
     `<div class="field"><label for="${id}">${label}</label><input id="${id}" class="txt" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}"><label class="chk"><input type="checkbox" id="${id}r"${SECRETS.remembered(sec) || !SECRETS.get(sec) ? ' checked' : ''}> Remember on this device</label><p class="hint">${help}</p></div>`;
@@ -438,13 +458,12 @@ function openSettings(msg) {
   };
   setTimeout(() => (SECRETS.get('anthropic') ? $('#gkey') : $('#skey')).focus(), 30);
 }
-const closeAdd = () => {
+export const closeAdd = () => {
   $('#addsheet').hidden = true;
   $('#addbody').innerHTML = '';
   addTarget = null;
 };
-const diagHtml = `<details class="diag" id="diag"><summary>Storage diagnostics</summary><div class="acts"><button id="dcopy" class="btn" data-act="diagcopy">Copy</button><button id="dpersist" class="btn" data-act="diagpersist">Request persistent storage</button></div><pre></pre></details>`;
-function showLibrary(msg) {
+export function showLibrary(msg) {
   libView();
   if (!R) $('#tree').innerHTML = '';
   if (!REPOS.length) {

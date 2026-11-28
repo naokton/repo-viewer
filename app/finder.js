@@ -1,5 +1,10 @@
 // Repo Viewer: Search: file names and contents.
-/* ---------- finder ---------- */
+import { $, body, esc, extOf, parent, tick } from './core.js';
+import { R, RD, cur, fH } from './state.js';
+import { route } from './route.js';
+import { ensureTexts } from './repos.js';
+import { recent } from './views.js';
+import { OL_EXT, olFamily } from './outline.js';
 let mode = 'name',
   sel = 0,
   gen = 0,
@@ -10,7 +15,7 @@ let mode = 'name',
 const q = $('#q'),
   res = $('#res'),
   stat = $('#fstat');
-function openFinder() {
+export function openFinder() {
   if (!R || body.classList.contains('lib')) return;
   refScope = null;
   paintScope();
@@ -19,7 +24,7 @@ function openFinder() {
   q.focus();
   search();
 }
-const closeFinder = () => {
+export const closeFinder = () => {
   $('#finder').hidden = true;
   gen++;
 };
@@ -175,69 +180,33 @@ q.addEventListener('keydown', e => {
     as[sel].click();
   }
 });
-$('#th').addEventListener('click', () => {
-  const before = effTheme();
-  prefs.theme = nextTheme();
-  savePrefs();
-  applyTheme();
-  paintTheme();
-  toast('Theme: ' + TNAME[curTheme()] + (curTheme() === 'auto' ? ` (following system: ${effTheme()})` : ''));
-  if (effTheme() !== before) rethemeMermaid();
-});
-paintTheme();
-matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
-  paintTheme();
-  if (curTheme() === 'auto') rethemeMermaid();
-});
-/* overlays close from their × button or a tap on the backdrop around them */
-for (const [id, x, close] of [
-  ['olsheet', 'olsx', closeOLSheet],
-  ['addsheet', 'ax', closeAdd],
-  ['finder', 'fx', closeFinder],
-]) {
-  $('#' + x).addEventListener('click', close);
-  $('#' + id).addEventListener('click', e => {
-    if (e.target.id === id) close();
-  });
+function scopeFor(f) {
+  const fam = olFamily(f.name),
+    e = extOf(f.name);
+  if (fam) {
+    const ex = Object.keys(OL_EXT).filter(k => OL_EXT[k] === fam);
+    return { label: e ? (ex.length > 1 ? `.${e} + related` : '.' + e) : f.name, test: g => olFamily(g.name) === fam };
+  }
+  return e ? { label: '.' + e, test: g => extOf(g.name) === e } : { label: f.name, test: g => g.name === f.name };
 }
-main.addEventListener('click', onCodeTap);
-document.addEventListener(
-  'pointerdown',
-  e => {
-    const p = pop();
-    if (p && !p.hidden && !p.contains(e.target) && !e.target.closest('#body .lines .t')) closePop();
-  },
-  true,
-);
-addEventListener(
-  'scroll',
-  () => {
-    const p = pop();
-    if (p && !p.hidden && p.querySelector('.pl:empty')) closePop();
-  },
-  { passive: true },
-);
-$('#sb').addEventListener('click', openFinder);
-$('#nb').addEventListener('click', () => navGo(-1));
-$('#nf').addEventListener('click', () => navGo(1));
-addEventListener('keydown', e => {
-  if (e.key === 'Escape') {
-    /* close the topmost layer only */
-    if (!pop().hidden) closePop();
-    else if (!$('#olsheet').hidden) closeOLSheet();
-    else if (!$('#addsheet').hidden) closeAdd();
-    else {
-      closeFinder();
-      body.classList.remove('nav');
-    }
-    return;
+function paintScope() {
+  const b = $('#fsc');
+  b.hidden = !refScope || mode !== 'text';
+  if (refScope) {
+    b.textContent = scopeAll ? 'All files' : refScope.label;
+    b.setAttribute('aria-pressed', !scopeAll);
+    b.title = scopeAll
+      ? 'Searching all files — tap to limit to ' + refScope.label
+      : 'Only ' + refScope.label + ' files — tap to search all files';
   }
-  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
-  if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
-    e.preventDefault();
-    navGo(e.key === 'ArrowLeft' ? -1 : 1);
-  } else if (e.key === '/' || e.key === 't') {
-    e.preventDefault();
-    openFinder();
-  }
-});
+}
+export function openRefs(word) {
+  if (!R) return;
+  refScope = scopeFor(cur);
+  scopeAll = false;
+  wordOnly = true;
+  $('#fw').setAttribute('aria-pressed', 'true');
+  q.value = word;
+  $('#finder').hidden = false;
+  setMode('text');
+}
