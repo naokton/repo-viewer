@@ -327,14 +327,6 @@ body.nav .scrim {
 .tree .tg svg.ic {
   color: var(--fg);
 }
-.tree .dr.on {
-  background: var(--subtle);
-  box-shadow: inset 3px 0 var(--salient);
-}
-.tree .dr.on > a {
-  color: var(--strong);
-  font-weight: 700;
-}
 .tree .dr.on > a:hover,
 .tree .dr.on > .tg:hover {
   background: none;
@@ -343,11 +335,16 @@ body.nav .scrim {
 .tree button:hover {
   background: var(--hi);
 }
+/* after :hover, so the file shown keeps its background under the pointer */
+.tree .dr.on,
 .tree a.on {
   background: var(--subtle);
+  box-shadow: inset 3px 0 var(--salient);
+}
+.tree .dr.on > a,
+.tree a.on {
   color: var(--strong);
   font-weight: 700;
-  box-shadow: inset 3px 0 var(--salient);
 }
 .tree span {
   overflow: hidden;
@@ -932,20 +929,19 @@ body.prose main {
   cursor: zoom-in;
 }
 .md .mmd:not(.fit) {
-  --cw: calc(100vw - var(--sideW, 0px));
+  --cw: calc(100vw - var(--side-shown, 0px));
   width: calc(var(--cw) - 20px);
   margin-left: calc(50% - var(--cw) / 2 + 10px);
 }
 @media (min-width: 900px) {
   body:not(.noside):not(.norepo) {
-    --sideW: var(--side-w);
+    --side-shown: var(--side-w);
   }
 }
 @media (min-width: 1000px) {
   body.olon .md .mmd:not(.fit) {
-    --colw: calc(100vw - var(--sideW, 0px));
-    --mw: min(var(--colw), calc(var(--prose-w) + var(--ol-w) + 2 * var(--pad)));
-    --off: calc((var(--colw) - var(--mw)) / 2 + var(--pad));
+    --mw: min(var(--cw), calc(var(--prose-w) + var(--ol-w) + 2 * var(--pad)));
+    --off: calc((var(--cw) - var(--mw)) / 2 + var(--pad));
     width: calc(100% + var(--off) - 10px);
     margin-left: calc(10px - var(--off));
   }

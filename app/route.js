@@ -1,14 +1,15 @@
 // Repo Viewer: Routing: the address decides what is shown.
 import { closeLayers } from './layers.js';
 import { $, body, cleanFull, copy, esc, main, toast } from './core.js';
-import { NAV, R, RD, REPOS, dH, fH, navSaveY, navTarget, parseHash, rH, setView } from './state.js';
+import { NAV, R, RD, REPOS, dH, fH, navMove, navSaveY, navTarget, parseHash, rH, setView } from './state.js';
 import { importGitHub, openAdd, openRepo, openSettings, removeRepo, showLibrary } from './repos.js';
 import { renderTree, showDir } from './views.js';
 import { clearOL } from './code.js';
 import { showFile } from './file.js';
 import { diagText } from './diag.js';
 /* o: { y: restore this scroll position, push: false when moving through Back/Forward, which saved the position
-   and must not add a history entry }. A file's line to highlight comes from the address. */
+   and must not add a history entry, msg: a message for the library }. A file's line to highlight comes from the
+   address. */
 export function route(o = {}) {
   if (o.push !== false) navSaveY();
   const signal = beginView(),
@@ -16,7 +17,7 @@ export function route(o = {}) {
     L = parseHash(h);
   if (!L || !L.r) {
     if (L && showGhOffer(L)) return;
-    showLibrary(!h || h === 'lib' || h === 'add' ? '' : 'That address is not a repository in your library.');
+    showLibrary(o.msg || (!h || h === 'lib' || h === 'add' ? '' : 'That address is not a repository in your library.'));
     if (h === 'add') {
       history.replaceState(null, '', '#lib');
       openAdd();
@@ -120,8 +121,7 @@ export const enter = m => {
 /* back to the library, optionally with a message */
 export function toLib(msg) {
   history.replaceState(null, '', '#lib');
-  route();
-  if (msg) showLibrary(msg);
+  route({ msg });
 }
 export const libView = () => {
   setView(null, null);
@@ -164,9 +164,9 @@ export function navGo(d) {
   const j = navTarget(d),
     e = NAV.s[j],
     f = e && RD.byPath.get(e.p);
-  if (!f || $(d < 0 ? '#nb' : '#nf').disabled) return;
+  if (!f) return;
   navSaveY();
-  NAV.i = j;
+  navMove(j);
   history.replaceState(null, '', fH(f, e.line));
   route({ y: e.y ?? null, push: false });
 }

@@ -1,5 +1,5 @@
 // Repo Viewer: The library, the open repository and what is shown; addresses; Back/Forward history.
-import { LS, decUri, encPath, extOf, parent } from './core.js';
+import { LS, body, decUri, encPath, extOf, parent } from './core.js';
 import { MIME } from './types.js';
 /* other modules read these through live imports and change them only through the functions below */
 export let REPOS = LS.get('gv-repos', []),
@@ -20,9 +20,11 @@ function repoData() {
     index: null,
   };
 }
-/* open a repository (or none): fresh derived data, no file shown, empty Back/Forward history */
+/* open a repository (or none): fresh derived data, no file shown, empty Back/Forward history; the body's
+   "norepo" class hides the file tree column while none is open */
 export function setRepo(meta) {
   RD.blobs.forEach(u => URL.revokeObjectURL(u));
+  body.classList.toggle('norepo', !meta);
   R = meta;
   RD = repoData();
   cur = curDir = null;
@@ -82,6 +84,7 @@ export function navSaveY() {
   const e = NAV.s[NAV.i];
   if (e && cur && e.p === cur.path) e.y = scrollY;
 }
+export const navMove = j => (NAV.i = j);
 export const navTarget = d => (cur ? NAV.i + d : d < 0 ? NAV.i : NAV.i + 1);
 export function ensureDir(p) {
   if (RD.dirIdx.has(p)) return RD.dirIdx.get(p);

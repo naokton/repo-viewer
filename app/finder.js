@@ -86,8 +86,7 @@ async function textSearch() {
     paint('');
     return;
   }
-  const lo = needle.toLowerCase(),
-    hits = [],
+  const hits = [],
     sc = refScope && !scopeAll ? refScope.test : null;
   stat.textContent = 'Searching…';
   const tf = await ensureTexts(
@@ -129,12 +128,12 @@ async function textSearch() {
     hits
       .map(([f, ln, line, k]) => {
         const a = Math.max(0, k - 50),
-          seg = line.slice(a, k + lo.length + 90),
+          seg = line.slice(a, k + needle.length + 90),
           j = k - a;
         return item(
           f,
           ln,
-          `<code>${ln}: ${esc(seg.slice(0, j).trimStart())}<mark>${esc(seg.slice(j, j + lo.length))}</mark>${esc(seg.slice(j + lo.length))}</code>`,
+          `<code>${ln}: ${esc(seg.slice(0, j).trimStart())}<mark>${esc(seg.slice(j, j + needle.length))}</mark>${esc(seg.slice(j + needle.length))}</code>`,
         );
       })
       .join(''),
@@ -164,6 +163,7 @@ res.addEventListener('click', e => {
   goTo(a.getAttribute('href'));
 });
 q.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') return;
   const as = [...res.querySelectorAll('a')];
   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault();

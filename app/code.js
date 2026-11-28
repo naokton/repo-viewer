@@ -1,4 +1,4 @@
-// Repo Viewer: Go to definition, outline column, syntax highlighting languages.
+// Repo Viewer: Go to definition, outline column.
 import { closeLayer, openLayer } from './layers.js';
 import { $, body, esc, main, parent, prefs, resolve, savePrefs, tick } from './core.js';
 import { isMd } from './types.js';
@@ -42,42 +42,26 @@ function getIndex() {
     return map;
   })());
 }
+/* the files an import of path p can mean, in the order they are tried */
+const JS_SUFFIXES = ['', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.d.ts', '/index.ts', '/index.tsx', '/index.js'],
+  PY_SUFFIXES = ['.py', '/__init__.py'];
 function importsOf(f) {
   if (f._imp) return f._imp;
   const s = new Set(),
     dir = parent(f.path),
     fam = olFamily(f.name);
+  const add = (p, suffixes) => {
+    const hit = suffixes.map(x => p + x).find(c => RD.byPath.has(c));
+    if (hit) s.add(hit);
+  };
   if (fam === 'js')
-    for (const m of f.text.matchAll(/(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)['"](\.{1,2}\/[^'"]+)['"]/g)) {
-      const p = resolve(dir, m[1]);
-      for (const c of [
-        p,
-        p + '.ts',
-        p + '.tsx',
-        p + '.js',
-        p + '.jsx',
-        p + '.mjs',
-        p + '.cjs',
-        p + '.d.ts',
-        p + '/index.ts',
-        p + '/index.tsx',
-        p + '/index.js',
-      ])
-        if (RD.byPath.has(c)) {
-          s.add(c);
-          break;
-        }
-    }
+    for (const m of f.text.matchAll(/(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)['"](\.{1,2}\/[^'"]+)['"]/g))
+      add(resolve(dir, m[1]), JS_SUFFIXES);
   if (fam === 'py')
     for (const m of f.text.matchAll(/^\s*from\s+(\.+)([\w.]*)\s+import/gm)) {
       let b = dir;
       for (let k = 1; k < m[1].length; k++) b = parent(b);
-      const p = (b ? b + '/' : '') + m[2].replace(/\./g, '/');
-      for (const c of [p + '.py', p + '/__init__.py'])
-        if (RD.byPath.has(c)) {
-          s.add(c);
-          break;
-        }
+      add((b ? b + '/' : '') + m[2].replace(/\./g, '/'), PY_SUFFIXES);
     }
   return (f._imp = s);
 }
@@ -93,7 +77,7 @@ function rankDefs(list, from, line) {
     .sort((a, b) => a[0] - b[0] || a[1].f.path.length - b[1].f.path.length || a[1].line - b[1].line)
     .map(x => x[1]);
 }
-export const pop = () => $('#defpop');
+const pop = () => $('#defpop');
 let HLW = null;
 function hlWord(rg) {
   try {
@@ -108,7 +92,7 @@ function hlWord(rg) {
 }
 /* the open popup's lookups stop when it closes or another opens */
 let popCtl = new AbortController();
-export const closePop = () => closeLayer(pop());
+const closePop = () => closeLayer(pop());
 function caretAt(x, y) {
   if (document.caretPositionFromPoint) {
     const c = document.caretPositionFromPoint(x, y);
@@ -142,11 +126,10 @@ function rangeIn(el, a, b) {
   }
   return sa && sb ? r : null;
 }
-export function onCodeTap(e) {
+main.addEventListener('click', onCodeTap);
+function onCodeTap(e) {
   const t = e.target.closest('#body .lines .t');
-  if (!t || !cur) {
-    return;
-  }
+  if (!t || !cur) return;
   const sel = getSelection();
   if (sel && !sel.isCollapsed) return;
   const c = caretAt(e.clientX, e.clientY);
@@ -185,6 +168,21 @@ function openPop(word, line, rect, rg) {
     popCtl.abort();
     hlWord(null);
   });
+  /* while open: a tap outside it (other than on another word) closes it, and so does scrolling before a list is shown */
+  document.addEventListener(
+    'pointerdown',
+    e => {
+      if (!p.contains(e.target) && !e.target.closest('#body .lines .t')) closePop();
+    },
+    { capture: true, signal: sig },
+  );
+  addEventListener(
+    'scroll',
+    () => {
+      if (p.querySelector('.pl:empty')) closePop();
+    },
+    { passive: true, signal: sig },
+  );
   hlWord(rg);
   const place = () => {
     const pw = p.offsetWidth,
@@ -231,7 +229,7 @@ function gotoDef(d) {
   closePop();
   goTo(fH(d.f, d.line));
 }
-/* the outline of the file shown, and the pending scroll-spy frame */
+/* the outline items of the file shown (null when none), and the pending scroll-spy frame */
 let OL = null,
   olRaf = 0;
 const olWide = () => matchMedia('(min-width:1000px)').matches;
@@ -288,9 +286,9 @@ function olJump(it) {
 function olTargets() {
   if (!OL) return [];
   const g = main.querySelector('#body .lines');
-  if (g) return OL.items.map(it => lineEl(g, it.line));
+  if (g) return OL.map(it => lineEl(g, it.line));
   const hs = [...main.querySelectorAll(MD_HEADS)];
-  return OL.items.map(it => (it.hi != null ? hs[it.hi] : null));
+  return OL.map(it => (it.hi != null ? hs[it.hi] : null));
 }
 function olSpy() {
   olRaf = 0;
@@ -299,7 +297,7 @@ function olSpy() {
     lim = 60;
   let lo = 0,
     hi = t.length - 1,
-    cur = -1;
+    at = -1;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1,
       el = t[mid];
@@ -308,12 +306,12 @@ function olSpy() {
       continue;
     }
     if (el.getBoundingClientRect().top <= lim) {
-      cur = mid;
+      at = mid;
       lo = mid + 1;
     } else hi = mid - 1;
   }
   const col = $('#ol'),
-    b = cur < 0 ? null : col.querySelector(`button[data-k="${cur}"]`);
+    b = at < 0 ? null : col.querySelector(`button[data-k="${at}"]`);
   if (b && b.classList.contains('cur')) return;
   col.querySelectorAll('.cur').forEach(x => x.classList.remove('cur'));
   if (!b) return;
@@ -342,7 +340,7 @@ addEventListener('resize', paintOLState);
 export function setupOutline(f) {
   const b = $('#bol'),
     items = buildOutline(f);
-  OL = { f, items };
+  OL = items;
   const col = $('#ol');
   col.innerHTML = `<div class="olhead"><div class="olh"><b>Outline</b><span>${items.length}</span></div><input class="olq" placeholder="Filter" aria-label="Filter outline" autocapitalize="off" spellcheck="false"></div><ul class="oll"></ul>`;
   const ul = col.querySelector('.oll'),
@@ -368,8 +366,8 @@ function openOLSheet() {
     closeLayer(sh);
     olJump(it);
   };
-  olList(ul, OL.items, '', pick);
-  qi.oninput = () => olList(ul, OL.items, qi.value, pick);
-  $('#olsn').textContent = OL.items.length;
+  olList(ul, OL, '', pick);
+  qi.oninput = () => olList(ul, OL, qi.value, pick);
+  $('#olsn').textContent = OL.length;
   openLayer(sh);
 }
