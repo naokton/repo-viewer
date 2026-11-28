@@ -134,10 +134,12 @@ async function ghApi(path) {
   return r.json();
 }
 async function ghResolve(full, branch) {
-  const info = await ghApi(`/repos/${full}`),
-    br = branch || info.default_branch,
-    c = await ghApi(`/repos/${info.full_name}/commits/${encodeURIComponent(br)}`);
-  return { full: info.full_name, branch: br, sha: c.sha, priv: !!info.private };
+  /* commits/HEAD is the default branch, so both requests can go out together */
+  const [info, c] = await Promise.all([
+    ghApi(`/repos/${full}`),
+    ghApi(`/repos/${full}/commits/${encodeURIComponent(branch || 'HEAD')}`),
+  ]);
+  return { full: info.full_name, branch: branch || info.default_branch, sha: c.sha, priv: !!info.private };
 }
 async function ghTree(full, sha) {
   const t = await ghApi(`/repos/${full}/git/trees/${sha}?recursive=1`);
@@ -237,9 +239,7 @@ async function importGitHub(full, branch, targetId) {
       n: tree.files.length,
       truncated: tree.truncated,
     };
-    try {
-      await IDB.put(id, tree, 'trees');
-    } catch (e) {}
+    IDB.put(id, tree, 'trees').catch(() => {});
     addRepo(meta, tree.files, true);
     toast(
       old && old.sha === g.sha
@@ -265,9 +265,7 @@ async function openRepo(id) {
     if (!tree || tree.sha !== meta.sha) {
       try {
         tree = await ghTree(meta.full, meta.sha);
-        try {
-          await IDB.put(id, tree, 'trees');
-        } catch (e) {}
+        IDB.put(id, tree, 'trees').catch(() => {});
       } catch (e) {
         toLib(e.message);
         return;
