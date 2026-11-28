@@ -73,6 +73,10 @@ function showDir(d) {
     needsLoad(rf) ? loadFile(rf).then(go, () => {}) : go();
   }
 }
+/* Markdown comes from other people's repositories. Besides DOMPurify's defaults, drop <style> (it could restyle the
+   app or read attribute values) and <form>, drop data-* attributes (the app's own buttons use them, e.g. data-act), and
+   prefix id/name with "user-content-" so a README cannot shadow the app's elements such as #skey */
+const MD_PURIFY = { FORBID_TAGS: ['style', 'form'], ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true };
 function renderMd(el, text, path) {
   if (!window.marked || !window.DOMPurify) {
     el.innerHTML = `<pre>${esc(text)}</pre>`;
@@ -85,7 +89,8 @@ function renderMd(el, text, path) {
     text = text.slice(m[0].length);
   }
   el.innerHTML =
-    (fm ? `<pre class="fm"><code>${esc(fm)}</code></pre>` : '') + DOMPurify.sanitize(marked.parse(text, { gfm: true }));
+    (fm ? `<pre class="fm"><code>${esc(fm)}</code></pre>` : '') +
+    DOMPurify.sanitize(marked.parse(text, { gfm: true }), MD_PURIFY);
   el.querySelectorAll('blockquote>p:first-child').forEach(p => {
     const m =
       p.firstChild &&

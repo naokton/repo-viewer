@@ -73,7 +73,7 @@ const ACTIONS = {
 };
 main.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
-  if (b && main.contains(b)) ACTIONS[b.dataset.act]?.(b);
+  if (b && main.contains(b) && !b.closest('.md')) ACTIONS[b.dataset.act]?.(b);
 });
 $('#tree').addEventListener('click', e => {
   const b = e.target.closest('button[data-d]');
