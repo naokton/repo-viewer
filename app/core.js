@@ -20,9 +20,10 @@ const LS = {
   },
 };
 let BUILDID = null;
+const bidText = () => (BUILDID ? ' · #' + BUILDID : '');
 const buildLine = () => {
   setTimeout(paintBuild);
-  return `<p class="build">Repo Viewer<span class="bid">${BUILDID ? ' · #' + BUILDID : ''}</span></p>`;
+  return `<p class="build">Repo Viewer<span class="bid">${bidText()}</span></p>`;
 };
 /* build ID: a short hash of the page and its scripts, so a stale cached copy is easy to spot */
 async function paintBuild() {
@@ -42,19 +43,14 @@ async function paintBuild() {
         ),
       );
       if (!/^\s*<!DOCTYPE html/i.test(new TextDecoder().decode(parts[0].slice(0, 64)))) throw Error('not the page');
-      const all = new Uint8Array(parts.reduce((n, b) => n + b.byteLength, 0));
-      let o = 0;
-      for (const b of parts) {
-        all.set(new Uint8Array(b), o);
-        o += b.byteLength;
-      }
+      const all = await new Blob(parts).arrayBuffer();
       BUILDID = [...new Uint8Array(await crypto.subtle.digest('SHA-256', all))]
         .slice(0, 3)
         .map(x => x.toString(16).padStart(2, '0'))
         .join('');
     } catch (e) {}
   }
-  document.querySelectorAll('.build .bid').forEach(e => (e.textContent = BUILDID ? ' · #' + BUILDID : ''));
+  document.querySelectorAll('.build .bid').forEach(e => (e.textContent = bidText()));
 }
 const MODELS = [
   ['claude-haiku-5-5', 'Haiku 5.5'],
@@ -68,15 +64,11 @@ const prefs = Object.assign(
   LS.get('gv-prefs', {}),
 );
 const savePrefs = () => LS.set('gv-prefs', prefs);
-document.documentElement.style.setProperty('--fs', prefs.fs + 'px');
 const root = document.documentElement;
+const applyFs = () => root.style.setProperty('--fs', prefs.fs + 'px');
+applyFs();
 const effTheme = () =>
-  root.dataset.userTheme ||
-  (root.dataset.theme === 'light' || root.dataset.theme === 'dark'
-    ? root.dataset.theme
-    : matchMedia('(prefers-color-scheme: dark)').matches
-      ? 'dark'
-      : 'light');
+  root.dataset.userTheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
 const THEMES = ['auto', 'light', 'dark'],
   TNAME = { auto: 'Auto', light: 'Light', dark: 'Dark' },
   TICON = { auto: '#i-auto', light: '#i-sun', dark: '#i-moon' };
@@ -174,9 +166,11 @@ const IDB = {
   del(id, st = 'zips') {
     return this.op(st, 'readwrite', s => s.delete(id));
   },
+  delPrefix(prefix, st) {
+    return this.op(st, 'readwrite', s => s.delete(IDBKeyRange.bound(prefix, prefix + '\uffff')));
+  },
 };
-let TR = null,
-  startTr = false;
+let TR = null;
 /* everything derived from the open repository; build() replaces it as a whole */
 const repoData = () => ({
   files: [],
@@ -210,6 +204,34 @@ const MIME = {
   svg: 'image/svg+xml',
   ico: 'image/x-icon',
 };
+const UTF8 = new TextDecoder('utf-8');
+/* a file's text, or null when its first 8000 bytes hold a NUL (binary) */
+const textOf = b => (b.subarray(0, 8000).includes(0) ? null : UTF8.decode(b));
+/* front matter between "---" lines: [whole block, rest, inner text] */
+const splitFm = t => {
+  const m = t.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
+  return m ? [m[0], t.slice(m[0].length), m[1]] : ['', t, ''];
+};
+/* load a script once; a failed load is forgotten so the next call retries */
+const scriptP = new Map();
+function loadScript(src) {
+  if (!scriptP.has(src))
+    scriptP.set(
+      src,
+      new Promise((res, rej) => {
+        const sc = document.createElement('script');
+        sc.src = src;
+        sc.onload = res;
+        sc.onerror = () => {
+          scriptP.delete(src);
+          sc.remove();
+          rej(Error('load failed'));
+        };
+        document.head.appendChild(sc);
+      }),
+    );
+  return scriptP.get(src);
+}
 const extOf = n => (n.includes('.') ? n.split('.').pop().toLowerCase() : '');
 const fmt = n =>
   n < 1024
@@ -244,6 +266,7 @@ const decUri = s => {
 };
 const gh = (p, dir) =>
   R && R.full ? `https://github.com/${R.full}/${dir ? 'tree' : 'blob'}/${R.sha || 'HEAD'}/${encPath(p)}` : '';
+const ghLink = (p, label, dir) => `<a href="${gh(p, dir)}" target="_blank" rel="noopener">${label} ↗</a>`;
 /* hashes name the source, the repository and the path: #gh/<owner>/<repo>[@<branch>]/<path> or #zip/<name>/<path>;
    folders end with "/", so every page has its own address */
 const encP = p => encPath(p).replace(/%40/g, '@');
@@ -274,6 +297,13 @@ const enter = m => {
   if (parseHash(location.hash.slice(1))?.r !== m) history.replaceState(null, '', rH(m));
   route();
 };
+const saveRepos = () => LS.set('gv-repos', REPOS);
+/* back to the library, optionally with a message */
+function toLib(msg) {
+  history.replaceState(null, '', '#lib');
+  route();
+  if (msg) showLibrary(msg);
+}
 const libView = () => {
   clearOL();
   cur = null;

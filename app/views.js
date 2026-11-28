@@ -6,7 +6,7 @@ function renderTree() {
       .map(j => {
         const c = RD.dirs[j],
           o = RD.open.has(c.path);
-        return `<li><div class="dr${curDir === c.path ? ' on' : ''}"><button class="tg" data-d="${j}" aria-expanded="${o}" aria-label="${o ? 'Collapse' : 'Expand'} ${esc(c.name)}">${ic(o ? 'i-down' : 'i-chev')}</button><a href="${dH(RD.dirs[j].path)}">${ic('i-dir', 'dirc')}<span>${esc(c.name)}</span></a></div>${o ? `<ul>${sub(c)}</ul>` : ''}</li>`;
+        return `<li><div class="dr${curDir === c.path ? ' on' : ''}"><button class="tg" data-d="${j}" aria-expanded="${o}" aria-label="${o ? 'Collapse' : 'Expand'} ${esc(c.name)}">${ic(o ? 'i-down' : 'i-chev')}</button><a href="${dH(c.path)}">${ic('i-dir', 'dirc')}<span>${esc(c.name)}</span></a></div>${o ? `<ul>${sub(c)}</ul>` : ''}</li>`;
       })
       .join('') +
     d.files
@@ -57,7 +57,7 @@ function showDir(d) {
   if (!d.path) {
     const rec = recent();
     head = `<section class="card"><h1>${esc(R.name)}</h1><div class="meta">${R.sha ? esc(R.sha.slice(0, 7)) + ' · ' : ''}${RD.files.length.toLocaleString()} file${RD.files.length === 1 ? '' : 's'} · ${fmt(R.size)} · imported ${esc(new Date(R.at).toLocaleString('en-US'))}</div>
-    <div class="tools">${R.full ? `<a href="${gh('', 1)}" target="_blank" rel="noopener">GitHub ↗</a>` : ''}<button id="gedit" data-act="edit">Update…</button></div>
+    <div class="tools">${R.full ? ghLink('', 'GitHub', 1) : ''}<button id="gedit" data-act="edit">Update…</button></div>
     ${rec.length ? `<div class="rdh">Recent files</div><div class="chips">${rec.map(f => `<a href="${fH(f)}" title="${esc(f.path)}">${esc(f.name)}</a>`).join('')}</div>` : ''}</section>`;
   } else
     head = `<div class="meta dm">${d.dirs.length + d.files.length} item${d.dirs.length + d.files.length === 1 ? '' : 's'}</div>`;
@@ -82,15 +82,10 @@ function renderMd(el, text, path) {
     el.innerHTML = `<pre>${esc(text)}</pre>`;
     return;
   }
-  let fm = '';
-  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n/);
-  if (m) {
-    fm = m[1];
-    text = text.slice(m[0].length);
-  }
+  const [, rest, fm] = splitFm(text);
   el.innerHTML =
     (fm ? `<pre class="fm"><code>${esc(fm)}</code></pre>` : '') +
-    DOMPurify.sanitize(marked.parse(text, { gfm: true }), MD_PURIFY);
+    DOMPurify.sanitize(marked.parse(rest, { gfm: true }), MD_PURIFY);
   el.querySelectorAll('blockquote>p:first-child').forEach(p => {
     const m =
       p.firstChild &&
@@ -105,7 +100,11 @@ function renderMd(el, text, path) {
     p.closest('blockquote').classList.add('al-' + m[1].toLowerCase());
   });
   const dir = parent(path),
-    seen = {};
+    seen = {},
+    newTab = a => {
+      a.target = '_blank';
+      a.rel = 'noopener';
+    };
   el.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach(h => {
     let s = h.textContent
       .trim()
@@ -119,8 +118,7 @@ function renderMd(el, text, path) {
   el.querySelectorAll('a[href]').forEach(a => {
     const href = a.getAttribute('href');
     if (/^https?:/i.test(href)) {
-      a.target = '_blank';
-      a.rel = 'noopener';
+      newTab(a);
       return;
     }
     if (href.startsWith('#')) {
@@ -139,8 +137,7 @@ function renderMd(el, text, path) {
     else if (RD.dirIdx.has(p)) a.href = dH(p);
     else if (R.full) {
       a.href = gh(p);
-      a.target = '_blank';
-      a.rel = 'noopener';
+      newTab(a);
     } else a.removeAttribute('href');
   });
   for (const img of el.querySelectorAll('img')) {
@@ -163,14 +160,9 @@ function renderMd(el, text, path) {
       img.referrerPolicy = 'no-referrer';
       continue;
     }
-    const s = document.createElement(img.closest('a') || !/^https:/i.test(src) ? 'span' : 'a');
+    const s = document.createElement('span');
     s.className = 'rimg';
     s.textContent = 'image: ' + (img.alt || src.split('/').pop() || 'external');
-    if (s.tagName === 'A') {
-      s.href = src;
-      s.target = '_blank';
-      s.rel = 'noopener';
-    }
     img.replaceWith(s);
   }
   renderMermaid(el);
@@ -192,24 +184,10 @@ function renderMd(el, text, path) {
       else loadLang(g).then(ok => ok && hl());
     });
 }
-let mmdP = null,
-  mmdN = 0;
+let mmdN = 0;
 const mmdCache = new Map();
-function loadMermaid() {
-  if (!mmdP)
-    mmdP = new Promise((res, rej) => {
-      const sc = document.createElement('script');
-      sc.src = 'lib/mermaid.min.js';
-      sc.onload = () => (window.mermaid ? res(window.mermaid) : rej(Error('missing')));
-      sc.onerror = () => {
-        mmdP = null;
-        sc.remove();
-        rej(Error('load failed'));
-      };
-      document.head.appendChild(sc);
-    });
-  return mmdP;
-}
+const loadMermaid = () =>
+  loadScript('lib/mermaid.min.js').then(() => window.mermaid || Promise.reject(Error('missing')));
 function themeColors() {
   const p = document.createElement('span');
   p.style.display = 'none';
@@ -244,11 +222,6 @@ function fitBox(sv) {
     sv.style.maxWidth = 'none';
   } catch (e) {}
 }
-function spread(d) {
-  d.style.marginLeft = d.style.width = '';
-}
-const respread = () => requestAnimationFrame(() => document.querySelectorAll('.mmd:not(.fit)').forEach(spread));
-addEventListener('resize', respread);
 async function renderMermaid(el) {
   const blocks = [...el.querySelectorAll('pre>code.language-mermaid')];
   if (!blocks.length) return;
@@ -346,10 +319,7 @@ async function renderMermaid(el) {
         sv.style.maxWidth = 'none';
       }
     }
-    d.addEventListener('click', () => {
-      d.classList.toggle('fit');
-      spread(d);
-    });
+    d.addEventListener('click', () => d.classList.toggle('fit'));
     pre.replaceWith(d);
     if (sv) fitBox(sv);
   }

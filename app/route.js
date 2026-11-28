@@ -86,7 +86,6 @@ $('#tb').addEventListener('click', () => {
   if (!R || body.classList.contains('lib')) return;
   if (matchMedia('(min-width:900px)').matches) {
     body.classList.toggle('noside');
-    respread();
   } else body.classList.toggle('nav');
 });
 $('#scrim').addEventListener('click', () => body.classList.remove('nav'));

@@ -151,14 +151,11 @@ function olFamily(name) {
 }
 function mdHeads(text) {
   const out = [],
-    ls = text.split('\n');
+    ls = text.split('\n'),
+    [fm] = splitFm(text);
+  /* skip the same front matter renderMd leaves out, so heading k here is heading k on the page */
   let fence = null,
-    i = 0;
-  if (/^---\r?$/.test(ls[0] || '')) {
-    i = 1;
-    while (i < ls.length && !/^---\r?$/.test(ls[i])) i++;
-    i++;
-  }
+    i = fm ? fm.split('\n').length - 1 : 0;
   for (; i < ls.length; i++) {
     const l = ls[i],
       fm = l.match(/^\s*(```+|~~~+)/);

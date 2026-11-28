@@ -16,12 +16,11 @@
   --crit: light-dark(#ff6f00, #ebcb8b);
   --fs: 14px;
   --H: 30px;
-  --k: var(--salient);
-  --s: var(--popout);
-  --n: var(--salient);
-  --c: var(--faded);
-  --t: var(--strong);
-  --a: var(--fg);
+  /* layout widths: sidebar, prose column, outline column (with its gap), page padding */
+  --side-w: 280px;
+  --prose-w: 780px;
+  --ol-w: 244px;
+  --pad: max(2.5vw, 12px);
   --mono: 'Roboto Mono', ui-monospace, monospace;
   --code: 'JetBrains Mono', ui-monospace, monospace;
   --sy-kw: light-dark(#bc4c00, #f0883e);
@@ -38,12 +37,6 @@
   --sy-del: light-dark(#762c00, #ffdfb6);
   --sy-delbg: light-dark(#fff1e5, #5a1e02);
   --sans: Roboto, system-ui, sans-serif;
-}
-:root[data-theme='light'] {
-  color-scheme: light;
-}
-:root[data-theme='dark'] {
-  color-scheme: dark;
 }
 :root[data-user-theme='light'] {
   color-scheme: light;
@@ -138,9 +131,6 @@ button[aria-pressed='true'] {
 .bar button:hover {
   background: color-mix(in srgb, var(--faded) 30%, transparent);
 }
-.bar a.nav {
-  color: var(--fg);
-}
 .bar a.nav:hover {
   text-decoration: none;
   background: color-mix(in srgb, var(--faded) 30%, transparent);
@@ -216,13 +206,11 @@ body.lib #hm {
   scrollbar-width: none;
   color: var(--faded);
   padding-right: 6px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px);
+  mask-image: linear-gradient(90deg, transparent, #000 12px);
 }
 #where::-webkit-scrollbar {
   display: none;
-}
-#where {
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px);
-  mask-image: linear-gradient(90deg, transparent, #000 12px);
 }
 #where > * {
   flex: none;
@@ -257,9 +245,6 @@ body.lib #hm {
   cursor: default;
   background: none;
 }
-#sb kbd {
-  font: inherit;
-}
 aside {
   position: fixed;
   z-index: 40;
@@ -290,7 +275,7 @@ body.nav .scrim {
 @media (min-width: 900px) {
   .wrap {
     display: grid;
-    grid-template-columns: 280px minmax(0, 1fr);
+    grid-template-columns: var(--side-w) minmax(0, 1fr);
   }
   aside {
     position: sticky;
@@ -303,16 +288,14 @@ body.nav .scrim {
     display: none;
   }
   body.noside .wrap,
-  body.norepo .wrap {
+  body.norepo .wrap,
+  body.lib .wrap {
     grid-template-columns: minmax(0, 1fr);
   }
   body.noside aside,
   body.norepo aside,
   body.lib aside {
     display: none;
-  }
-  body.lib .wrap {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 .tree {
@@ -398,13 +381,13 @@ svg.dirc {
   color: var(--salient);
 }
 main {
-  padding: 10px max(2.5vw, 12px) 60px;
+  padding: 10px var(--pad) 60px;
   max-width: 1100px;
   width: 100%;
   margin: 0 auto;
 }
 body.prose main {
-  max-width: calc(780px + 2 * max(2.5vw, 12px));
+  max-width: calc(var(--prose-w) + 2 * var(--pad));
 }
 .tools .tm {
   margin-left: auto;
@@ -498,6 +481,9 @@ body.prose main {
   #trs.busy::before {
     animation-duration: 2.4s;
   }
+  aside {
+    transition: none;
+  }
 }
 #trgo {
   min-height: 28px;
@@ -522,15 +508,6 @@ body.prose main {
 .tools a:hover {
   text-decoration: none;
   background: color-mix(in srgb, var(--faded) 35%, var(--subtle));
-}
-.head {
-  padding: 8px 0 4px;
-}
-.head h1 {
-  font: 700 22px/1.2 var(--mono);
-  color: var(--strong);
-  margin: 0 0 2px;
-  overflow-wrap: anywhere;
 }
 .meta {
   color: var(--faded);
@@ -673,13 +650,14 @@ body.prose main {
   font-size: 12.5px;
   color: var(--faded);
 }
-.chk {
+/* .field .chk outranks .field label, which styles the field's heading label */
+.field .chk {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  font-weight: 400 !important;
-  color: var(--fg) !important;
+  font-weight: 400;
+  color: var(--fg);
 }
 .chk input {
   width: 18px;
@@ -731,6 +709,7 @@ body.prose main {
   min-width: 100%;
   margin: 0;
   padding: 8px 0;
+  touch-action: manipulation;
 }
 .lines .n {
   position: sticky;
@@ -748,6 +727,7 @@ body.prose main {
   white-space: pre;
   padding: 0 14px 0 12px;
   tab-size: 4;
+  cursor: text;
 }
 .lines .t:empty::before {
   content: ' ';
@@ -843,7 +823,7 @@ body.prose main {
   font: 400 16px/1.75 var(--sans);
   color: var(--fg);
   padding: 6px 0 0;
-  max-width: 780px;
+  max-width: var(--prose-w);
 }
 .md > *:first-child {
   margin-top: 0;
@@ -969,14 +949,13 @@ body.prose main {
 }
 @media (min-width: 900px) {
   body:not(.noside):not(.norepo) {
-    --sideW: 280px;
+    --sideW: var(--side-w);
   }
 }
 @media (min-width: 1000px) {
   body.olon .md .mmd:not(.fit) {
-    --pad: max(2.5vw, 12px);
     --colw: calc(100vw - var(--sideW, 0px));
-    --mw: min(var(--colw), calc(780px + 244px + 2 * var(--pad)));
+    --mw: min(var(--colw), calc(var(--prose-w) + var(--ol-w) + 2 * var(--pad)));
     --off: calc((var(--colw) - var(--mw)) / 2 + var(--pad));
     width: calc(100% + var(--off) - 10px);
     margin-left: calc(10px - var(--off));
@@ -1105,6 +1084,9 @@ body.prose main {
   .list.lib li > button + button {
     margin-left: 1px;
   }
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .list.lib small {
   display: block;
@@ -1115,16 +1097,6 @@ body.prose main {
 }
 .list.lib .nm {
   white-space: normal;
-}
-.cur-tag {
-  font-size: 11px;
-  padding: 0 6px;
-  background: var(--salient);
-  color: var(--bg);
-  vertical-align: 2px;
-}
-.fv {
-  display: block;
 }
 #ol {
   display: none;
@@ -1140,7 +1112,7 @@ body.prose main {
     max-width: 1360px;
   }
   body.olon.prose main {
-    max-width: calc(780px + 244px + 2 * max(2.5vw, 12px));
+    max-width: calc(var(--prose-w) + var(--ol-w) + 2 * var(--pad));
   }
   body.olon #ol {
     display: block;
@@ -1322,12 +1294,6 @@ body.prose main {
 ::highlight(defword) {
   background-color: color-mix(in srgb, var(--salient) 25%, transparent);
 }
-.lines .t {
-  cursor: text;
-}
-.lines {
-  touch-action: manipulation;
-}
 .tabs {
   display: flex;
   gap: 1px;
@@ -1404,14 +1370,4 @@ body.drag::after {
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   color: var(--salient);
   font: 700 22px var(--mono);
-}
-@media (max-width: 600px) {
-  .two {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  aside {
-    transition: none;
-  }
 }
