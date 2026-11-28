@@ -74,7 +74,11 @@ async function mockApis(page) {
     await go(''); await expect('bare address shows the Library', '', '2 repositories');
     await page.click('#main a[href="#zip/demo/"]'); await expect('Library link opens the repository', '#zip/demo/', '3 files');
 
-    await go('#gh/demo/src'); await expect('wrong prefix and missing slash are corrected', '#zip/demo/src/', 'my dir');
+    await page.click('#sb'); await page.fill('#q', 'a b'); await page.waitForSelector('#res li a[href$="a%20b.js"]'); passed++;
+    await page.click('#finder .tabs button[data-m="text"]'); await page.fill('#q', 'foo'); await page.waitForSelector('#res li a[href*="a%20b.js"]'); passed++;
+    await page.click('#res li a'); await expect('content search result opens the file', '#zip/demo/src/my dir/a b.js', 'function');
+
+    await go('#gh/demo/src');await expect('wrong prefix and missing slash are corrected', '#zip/demo/src/', 'my dir');
     await go('#zip/demo/missing.txt'); await expect('unknown path goes to the top folder', '#zip/demo/', '3 files');
     await go('#zip/nope/x'); await expect('unknown ZIP repository shows the Library', '#zip/nope/x', 'not a repository in your library');
 

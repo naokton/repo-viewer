@@ -199,8 +199,11 @@ const IDB={db:null,
   get(id,st='zips'){return this.op(st,'readonly',s=>s.get(id))},has(id,st='zips'){return this.op(st,'readonly',s=>s.count(id)).then(n=>n>0)},
   async scan(prefix,st){const d=await this.open();return new Promise((res,rej)=>{const t=d.transaction(st,'readonly'),out=[],c=t.objectStore(st).openCursor(IDBKeyRange.bound(prefix,prefix+'\uffff'));c.onsuccess=()=>{const k=c.result;if(k){out.push([k.key,k.value]);k.continue()}};t.oncomplete=()=>res(out);t.onerror=t.onabort=()=>rej(t.error)})},put(id,v,st='zips'){return this.op(st,'readwrite',s=>s.put(v,id))},del(id,st='zips'){return this.op(st,'readwrite',s=>s.delete(id))}};
 let TR=null,startTr=false;
+/* everything derived from the open repository; build() replaces it as a whole */
+const repoData=()=>({files:[],byPath:new Map(),dirs:[],dirIdx:new Map(),blobs:new Map(),open:new Set(['']),index:null});
+let RD=repoData();
 const memPut=(id,buf)=>{mem.delete(id);mem.set(id,buf);while(mem.size>3)mem.delete(mem.keys().next().value)};
-let pendingY=null,curDir=null,REPOS=LS.get('gv-repos',[]),R=null,F=[],byPath=new Map(),dirs=[],dirIdx=new Map(),blobs=new Map(),open=new Set(['']),cur=null,pendingLine=0,mem=new Map();
+let pendingY=null,curDir=null,REPOS=LS.get('gv-repos',[]),R=null,cur=null,pendingLine=0,mem=new Map();
 const MIME={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',webp:'image/webp',avif:'image/avif',svg:'image/svg+xml',ico:'image/x-icon'};
 const extOf=n=>n.includes('.')?n.split('.').pop().toLowerCase():'';
 const fmt=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':n<1073741824?(n/1048576).toFixed(1)+' MB':(n/1073741824).toFixed(1)+' GB';
@@ -232,32 +235,32 @@ let NAV={s:[],i:-1,move:false};
 function navPush(p,force){if(NAV.move){NAV.move=false;return}const t=NAV.s[NAV.i];if(t&&t.p===p&&!force)return;NAV.s=NAV.s.slice(0,NAV.i+1);NAV.s.push({p});if(NAV.s.length>100)NAV.s.shift();NAV.i=NAV.s.length-1}
 function navSaveY(){const e=NAV.s[NAV.i];if(e&&cur&&e.p===cur.path)e.y=scrollY}
 const navTarget=d=>cur?NAV.i+d:d<0?NAV.i:NAV.i+1;
-function navPaint(){const ok=d=>{const j=navTarget(d);return !!R&&j>=0&&j<NAV.s.length&&byPath.has(NAV.s[j].p)};$('#nb').disabled=!ok(-1);$('#nf').disabled=!ok(1)}
-function navGo(d){const j=navTarget(d),e=NAV.s[j],f=e&&byPath.get(e.p);if(!f||$(d<0?'#nb':'#nf').disabled)return;navSaveY();closePop();NAV.i=j;
+function navPaint(){const ok=d=>{const j=navTarget(d);return !!R&&j>=0&&j<NAV.s.length&&RD.byPath.has(NAV.s[j].p)};$('#nb').disabled=!ok(-1);$('#nf').disabled=!ok(1)}
+function navGo(d){const j=navTarget(d),e=NAV.s[j],f=e&&RD.byPath.get(e.p);if(!f||$(d<0?'#nb':'#nf').disabled)return;navSaveY();closePop();NAV.i=j;
   if(cur===f){scrollTo(0,e.y||0);navPaint();return}
   NAV.move=true;pendingLine=0;pendingY=e.y??null;history.replaceState(null,'',fH(f));route()}
 function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,1800)}
 const copy=(t,msg)=>navigator.clipboard.writeText(t).then(()=>toast(msg),()=>toast('Copy failed'));
-function ensureDir(p){if(dirIdx.has(p))return dirIdx.get(p);const i=dirs.length;dirs.push({i,path:p,name:p.split('/').pop(),dirs:[],files:[]});dirIdx.set(p,i);if(p!=='')dirs[ensureDir(parent(p))].dirs.push(i);return i}
+function ensureDir(p){if(RD.dirIdx.has(p))return RD.dirIdx.get(p);const i=RD.dirs.length;RD.dirs.push({i,path:p,name:p.split('/').pop(),dirs:[],files:[]});RD.dirIdx.set(p,i);if(p!=='')RD.dirs[ensureDir(parent(p))].dirs.push(i);return i}
 function resolve(base,rel){const parts=(rel.startsWith('/')?'':base).split('/').filter(Boolean);for(let s of rel.split('/')){try{s=decodeURIComponent(s)}catch(e){}if(!s||s==='.')continue;if(s==='..')parts.pop();else parts.push(s)}return parts.join('/')}
-function blobUrl(f){if(!blobs.has(f.path))blobs.set(f.path,URL.createObjectURL(new Blob([f.bytes],{type:MIME[extOf(f.name)]||'application/octet-stream'})));return blobs.get(f.path)}
+function blobUrl(f){if(!RD.blobs.has(f.path))RD.blobs.set(f.path,URL.createObjectURL(new Blob([f.bytes],{type:MIME[extOf(f.name)]||'application/octet-stream'})));return RD.blobs.get(f.path)}
 function zipSha(u){for(let i=u.length-22;i>=Math.max(0,u.length-65600);i--)if(u[i]===80&&u[i+1]===75&&u[i+2]===5&&u[i+3]===6){const n=u[i+20]|u[i+21]<<8,c=new TextDecoder().decode(u.subarray(i+22,i+22+n)).trim();return /^[0-9a-f]{40}$/.test(c)?c:''}return ''}
 const commonTop=ps=>{const t=ps[0]&&ps[0].split('/')[0];return t&&ps.every(p=>p.startsWith(t+'/'))?t:''};
 
 /* ---------- repos: import, store, open ---------- */
 const BIN_EXT=/^(zip|gz|tgz|bz2|xz|7z|rar|jar|war|class|exe|dll|so|dylib|a|o|obj|bin|dat|pdf|woff2?|ttf|otf|eot|mp3|mp4|m4a|mov|avi|webm|wav|flac|ogg|psd|ai|sketch|fig|xcf|blend|pyc|wasm|db|sqlite|ico|icns|heic)$/;
 function build(meta,files,remote){
-  R=meta;IDX=null;blobs.forEach(u=>URL.revokeObjectURL(u));blobs=new Map();cur=null;open=new Set(['']);NAV={s:[],i:-1,move:false};
+  RD.blobs.forEach(u=>URL.revokeObjectURL(u));R=meta;RD=repoData();cur=null;NAV={s:[],i:-1,move:false};
   const dec=new TextDecoder('utf-8');
-  if(remote){F=files.slice().sort((a,b)=>a[0]<b[0]?-1:1).map(([path,size],i)=>{const name=path.split('/').pop(),ext=extOf(name);
+  if(remote){RD.files=files.slice().sort((a,b)=>a[0]<b[0]?-1:1).map(([path,size],i)=>{const name=path.split('/').pop(),ext=extOf(name);
       const kind=MIME[ext]&&ext!=='ico'?'i':BIN_EXT.test(ext)||size>1048576?'b':'t';return {i,path,name,size,kind,text:null,bytes:null,remote:true}})}
   else{const keys=Object.keys(files).filter(p=>!p.endsWith('/')).sort(),top=commonTop(keys);
-  F=keys.map((p,i)=>{const b=files[p],path=top?p.slice(top.length+1):p,name=path.split('/').pop(),ext=extOf(name);let kind='b',text=null;
+  RD.files=keys.map((p,i)=>{const b=files[p],path=top?p.slice(top.length+1):p,name=path.split('/').pop(),ext=extOf(name);let kind='b',text=null;
     if(MIME[ext])kind='i';else if(!b.subarray(0,8000).includes(0))kind='t',text=dec.decode(b);
     return {i,path,name,size:b.length,kind,text,bytes:kind==='i'?b:null}})}
-  byPath=new Map(F.map(f=>[f.path,f]));dirs=[];dirIdx=new Map();ensureDir('');
-  for(const f of F)dirs[ensureDir(parent(f.path))].files.push(f.i);
-  for(const d of dirs){d.dirs.sort((a,b)=>dirs[a].name.localeCompare(dirs[b].name));d.files.sort((a,b)=>F[a].name.localeCompare(F[b].name))}
+  RD.byPath=new Map(RD.files.map(f=>[f.path,f]));ensureDir('');
+  for(const f of RD.files)RD.dirs[ensureDir(parent(f.path))].files.push(f.i);
+  for(const d of RD.dirs){d.dirs.sort((a,b)=>RD.dirs[a].name.localeCompare(RD.dirs[b].name));d.files.sort((a,b)=>RD.files[a].name.localeCompare(RD.files[b].name))}
   body.classList.remove('norepo');meta.opened=Date.now();LS.set('gv-repos',REPOS);
 }
 async function importZip(file){
@@ -373,23 +376,23 @@ addEventListener('drop',e=>{e.preventDefault();body.classList.remove('drag');con
 
 /* ---------- views ---------- */
 function renderTree(){
-  const sub=d=>d.dirs.map(j=>{const c=dirs[j],o=open.has(c.path);return `<li><div class="dr${curDir===c.path?' on':''}"><button class="tg" data-d="${j}" aria-expanded="${o}" aria-label="${o?'Collapse':'Expand'} ${esc(c.name)}">${ic(o?'i-down':'i-chev')}</button><a href="${dH(dirs[j].path)}">${ic('i-dir','dirc')}<span>${esc(c.name)}</span></a></div>${o?`<ul>${sub(c)}</ul>`:''}</li>`}).join('')
-    +d.files.map(i=>`<li><a href="${fH(F[i])}" class="${cur&&cur.i===i?'on':''}">${ic(icon(F[i]))}<span>${esc(F[i].name)}</span></a></li>`).join('');
-  $('#tree').innerHTML=sub(dirs[0]);
+  const sub=d=>d.dirs.map(j=>{const c=RD.dirs[j],o=RD.open.has(c.path);return `<li><div class="dr${curDir===c.path?' on':''}"><button class="tg" data-d="${j}" aria-expanded="${o}" aria-label="${o?'Collapse':'Expand'} ${esc(c.name)}">${ic(o?'i-down':'i-chev')}</button><a href="${dH(RD.dirs[j].path)}">${ic('i-dir','dirc')}<span>${esc(c.name)}</span></a></div>${o?`<ul>${sub(c)}</ul>`:''}</li>`}).join('')
+    +d.files.map(i=>`<li><a href="${fH(RD.files[i])}" class="${cur&&cur.i===i?'on':''}">${ic(icon(RD.files[i]))}<span>${esc(RD.files[i].name)}</span></a></li>`).join('');
+  $('#tree').innerHTML=sub(RD.dirs[0]);
   const on=$('#tree a.on')||$('#tree .dr.on'),s=$('#side');if(on&&(on.offsetTop<s.scrollTop||on.offsetTop>s.scrollTop+s.clientHeight-40))s.scrollTop=on.offsetTop-s.clientHeight/2;
 }
 
-function expandTo(p){while(p){open.add(p);p=parent(p)}}
-const recent=()=>LS.get('gv-r-'+R.id,[]).map(p=>byPath.get(p)).filter(Boolean);
+function expandTo(p){while(p){RD.open.add(p);p=parent(p)}}
+const recent=()=>LS.get('gv-r-'+R.id,[]).map(p=>RD.byPath.get(p)).filter(Boolean);
 
 function showDir(d){
   clearOL();
   body.classList.add('prose');
   cur=null;curDir=d.path;expandTo(d.path);renderTree();
-  const rows=d.dirs.map(j=>`<li><a href="${dH(dirs[j].path)}">${ic('i-dir','dirc')}<span class="nm">${esc(dirs[j].name)}</span></a></li>`).join('')+d.files.map(i=>{const f=F[i];return `<li><a href="${fH(f)}">${ic(icon(f))}<span class="nm">${esc(f.name)}</span><span class="sz">${fmt(f.size)}</span></a></li>`}).join('');
+  const rows=d.dirs.map(j=>`<li><a href="${dH(RD.dirs[j].path)}">${ic('i-dir','dirc')}<span class="nm">${esc(RD.dirs[j].name)}</span></a></li>`).join('')+d.files.map(i=>{const f=RD.files[i];return `<li><a href="${fH(f)}">${ic(icon(f))}<span class="nm">${esc(f.name)}</span><span class="sz">${fmt(f.size)}</span></a></li>`}).join('');
   let head;
   if(!d.path){const rec=recent();
-    head=`<section class="card"><h1>${esc(R.name)}</h1><div class="meta">${R.sha?esc(R.sha.slice(0,7))+' · ':''}${F.length.toLocaleString()} file${F.length===1?'':'s'} · ${fmt(R.size)} · imported ${esc(new Date(R.at).toLocaleString('en-US'))}</div>
+    head=`<section class="card"><h1>${esc(R.name)}</h1><div class="meta">${R.sha?esc(R.sha.slice(0,7))+' · ':''}${RD.files.length.toLocaleString()} file${RD.files.length===1?'':'s'} · ${fmt(R.size)} · imported ${esc(new Date(R.at).toLocaleString('en-US'))}</div>
     <div class="tools">${R.full?`<a href="${gh('',1)}" target="_blank" rel="noopener">GitHub ↗</a>`:''}<button id="gedit">Update…</button></div>
     ${rec.length?`<div class="rdh">Recent files</div><div class="chips">${rec.map(f=>`<a href="${fH(f)}" title="${esc(f.path)}">${esc(f.name)}</a>`).join('')}</div>`:''}</section>`}
   else head=`<div class="meta dm">${d.dirs.length+d.files.length} item${d.dirs.length+d.files.length===1?'':'s'}</div>`;
@@ -398,7 +401,7 @@ function showDir(d){
   if(!d.path){
     $('#gedit').addEventListener('click',()=>openAdd(R));
   }
-  const rf=d.files.map(i=>F[i]).find(f=>/^readme(\.md|\.markdown)?$/i.test(f.name));
+  const rf=d.files.map(i=>RD.files[i]).find(f=>/^readme(\.md|\.markdown)?$/i.test(f.name));
   if(rf&&rf.kind==='t'){const el=$('#rd');el.innerHTML=`<div class="rdh">${ic('i-md')}${esc(rf.name)}</div><article class="md"></article>`;const go=()=>{if(el.isConnected&&rf.text!=null)renderMd(el.lastChild,rf.text,rf.path)};needsLoad(rf)?loadFile(rf).then(go,()=>{}):go()}
 }
 function renderMd(el,text,path){
@@ -412,10 +415,10 @@ function renderMd(el,text,path){
     if(/^https?:/i.test(href)){a.target='_blank';a.rel='noopener';return}
     if(href.startsWith('#')){a.addEventListener('click',e=>{e.preventDefault();let k=href.slice(1);try{k=decodeURIComponent(k)}catch(x){}const t=[...el.querySelectorAll('[data-anchor]')].find(h=>h.dataset.anchor===k.toLowerCase());t&&t.scrollIntoView({behavior:'smooth'})});return}
     if(/^[a-z][a-z0-9+.-]*:/i.test(href))return;
-    const p=resolve(dir,href.split(/[?#]/)[0]),f=byPath.get(p);
-    if(f)a.href=fH(f);else if(dirIdx.has(p))a.href=dH(p);else if(R.full){a.href=gh(p);a.target='_blank';a.rel='noopener'}else a.removeAttribute('href')});
+    const p=resolve(dir,href.split(/[?#]/)[0]),f=RD.byPath.get(p);
+    if(f)a.href=fH(f);else if(RD.dirIdx.has(p))a.href=dH(p);else if(R.full){a.href=gh(p);a.target='_blank';a.rel='noopener'}else a.removeAttribute('href')});
   for(const img of el.querySelectorAll('img')){const src=img.getAttribute('src')||'';if(src.startsWith('data:'))continue;
-    const f=/^([a-z]+:)?\/\//i.test(src)?null:byPath.get(resolve(dir,src.split(/[?#]/)[0]));
+    const f=/^([a-z]+:)?\/\//i.test(src)?null:RD.byPath.get(resolve(dir,src.split(/[?#]/)[0]));
     if(f&&f.kind==='i'){if(f.bytes)img.src=blobUrl(f);else loadFile(f).then(()=>{if(f.bytes&&img.isConnected)img.src=blobUrl(f)},()=>{});continue}
     if(/^https:/i.test(src)){img.loading='lazy';img.referrerPolicy='no-referrer';continue}
     const s=document.createElement(img.closest('a')||!/^https:/i.test(src)?'span':'a');s.className='rimg';s.textContent='image: '+(img.alt||src.split('/').pop()||'external');
@@ -511,17 +514,16 @@ async function claudeStream(prompt,o={}){const key=SECRETS.get('anthropic');if(!
   return {text,truncated:stop==='max_tokens'}}
 
 /* ---------- go to definition ---------- */
-let IDX=null;
-function getIndex(){if(IDX&&IDX.r===R)return IDX.p;const r=R,map=new Map();IDX={r,ready:false,map};
-  IDX.p=(async()=>{let tf=F.filter(f=>f.kind==='t'&&!isMd(f.path)&&f.size<600000&&olFamily(f.name));
-    if(tf.some(needsLoad)){await ensureTexts(tf,(d,n)=>{IDX.prog=`${d}/${n}`;const b=$('#pdef');if(b&&b.disabled)b.textContent=`Downloading ${d}/${n}…`},()=>R!==r);tf=tf.filter(f=>f.kind==='t'&&f.text!=null)}
+function getIndex(){if(RD.index&&RD.index.r===R)return RD.index.p;const r=R,map=new Map();RD.index={r,ready:false,map};
+  RD.index.p=(async()=>{let tf=RD.files.filter(f=>f.kind==='t'&&!isMd(f.path)&&f.size<600000&&olFamily(f.name));
+    if(tf.some(needsLoad)){await ensureTexts(tf,(d,n)=>{RD.index.prog=`${d}/${n}`;const b=$('#pdef');if(b&&b.disabled)b.textContent=`Downloading ${d}/${n}…`},()=>R!==r);tf=tf.filter(f=>f.kind==='t'&&f.text!=null)}
     for(let k=0;k<tf.length;k++){if(R!==r)return null;if(k%150===149)await new Promise(res=>setTimeout(res));const f=tf[k];
       for(const it of buildOutline(f)){if(/^(key|section|rule|@)$/.test(it.kind))continue;const nm=it.name.split(/::|[.:#]/).pop();if(!nm||/\s/.test(nm))continue;
         let a=map.get(nm);if(!a)map.set(nm,a=[]);if(a.length<200)a.push({f,line:it.line,kind:it.kind})}}
-    IDX.ready=true;return map})();return IDX.p}
+    RD.index.ready=true;return map})();return RD.index.p}
 function importsOf(f){if(f._imp)return f._imp;const s=new Set(),dir=parent(f.path),fam=olFamily(f.name);
-  if(fam==='js')for(const m of f.text.matchAll(/(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)['"](\.{1,2}\/[^'"]+)['"]/g)){const p=resolve(dir,m[1]);for(const c of [p,p+'.ts',p+'.tsx',p+'.js',p+'.jsx',p+'.mjs',p+'.cjs',p+'.d.ts',p+'/index.ts',p+'/index.tsx',p+'/index.js'])if(byPath.has(c)){s.add(c);break}}
-  if(fam==='py')for(const m of f.text.matchAll(/^\s*from\s+(\.+)([\w.]*)\s+import/gm)){let b=dir;for(let k=1;k<m[1].length;k++)b=parent(b);const p=(b?b+'/':'')+m[2].replace(/\./g,'/');for(const c of [p+'.py',p+'/__init__.py'])if(byPath.has(c)){s.add(c);break}}
+  if(fam==='js')for(const m of f.text.matchAll(/(?:from\s+|import\s*\(\s*|require\s*\(\s*|import\s+)['"](\.{1,2}\/[^'"]+)['"]/g)){const p=resolve(dir,m[1]);for(const c of [p,p+'.ts',p+'.tsx',p+'.js',p+'.jsx',p+'.mjs',p+'.cjs',p+'.d.ts',p+'/index.ts',p+'/index.tsx',p+'/index.js'])if(RD.byPath.has(c)){s.add(c);break}}
+  if(fam==='py')for(const m of f.text.matchAll(/^\s*from\s+(\.+)([\w.]*)\s+import/gm)){let b=dir;for(let k=1;k<m[1].length;k++)b=parent(b);const p=(b?b+'/':'')+m[2].replace(/\./g,'/');for(const c of [p+'.py',p+'/__init__.py'])if(RD.byPath.has(c)){s.add(c);break}}
   return f._imp=s}
 function rankDefs(list,from,line){const imp=importsOf(from),dir=parent(from.path),fam=olFamily(from.name);
   const sc=d=>d.f===from?0:imp.has(d.f.path)?1:parent(d.f.path)===dir?2:olFamily(d.f.name)===fam?3:4;
@@ -696,9 +698,9 @@ function route(){navSaveY();closePop();body.classList.remove('nav');const h=loca
   if(!L||!L.r){if(L&&showGhOffer(L))return;
     showLibrary(!h||h==='lib'||h==='add'?'':'That address is not a repository in your library.');if(h==='add'){history.replaceState(null,'','#lib');openAdd()}}
   else if(!R||R.id!==L.r.id){openRepo(L.r.id);return}
-  else{const f=byPath.get(L.p),d=f?'':dirIdx.has(L.p)?L.p:'',c=f?fH(f):dH(d);
+  else{const f=RD.byPath.get(L.p),d=f?'':RD.dirIdx.has(L.p)?L.p:'',c=f?fH(f):dH(d);
     if(location.hash!==c)history.replaceState(null,'',c);/* one canonical address per page: right prefix, case and slash */
-    f?showFile(f):showDir(dirs[dirIdx.get(d)])}
+    f?showFile(f):showDir(RD.dirs[RD.dirIdx.get(d)])}
   if(!keep)window.scrollTo(0,0)}
 /* a GitHub address for a repository that is not in the library: offer to open it from GitHub */
 function showGhOffer(L){if(L.src!=='gh')return false;const [own,rb='']=L.s.split('/'),[repo,br='']=rb.split('@'),full=cleanFull(own+'/'+repo);if(!full)return false;
@@ -707,7 +709,7 @@ function showGhOffer(L){if(L.src!=='gh')return false;const [own,rb='']=L.s.split
   <div class="acts"><button id="ghgo" class="btn pri">Open from GitHub</button><a class="btn" href="#lib">Library</a></div><p id="impst" class="meta" role="status"></p></section>`;
   $('#ghgo').addEventListener('click',()=>importGitHub(full,br,null));return true}
 addEventListener('hashchange',route);
-$('#tree').addEventListener('click',e=>{const b=e.target.closest('button[data-d]');if(!b)return;const p=dirs[+b.dataset.d].path;open.has(p)?open.delete(p):open.add(p);renderTree()});
+$('#tree').addEventListener('click',e=>{const b=e.target.closest('button[data-d]');if(!b)return;const p=RD.dirs[+b.dataset.d].path;RD.open.has(p)?RD.open.delete(p):RD.open.add(p);renderTree()});
 $('#tb').addEventListener('click',()=>{if(!R||body.classList.contains('lib'))return;if(matchMedia('(min-width:900px)').matches){body.classList.toggle('noside');respread()}else body.classList.toggle('nav')});
 $('#scrim').addEventListener('click',()=>body.classList.remove('nav'));
 
@@ -721,10 +723,10 @@ function paint(html){res.innerHTML=html;sel=0;res.querySelector('a')?.classList.
 function search(){clearTimeout(tmr);tmr=setTimeout(mode==='name'?nameSearch:textSearch,mode==='name'?0:250)}
 function nameSearch(){const t=q.value.toLowerCase().split(/\s+/).filter(Boolean);
   if(!t.length){const rec=recent();stat.textContent=rec.length?'recent':'';paint(rec.map(f=>item(f)+'</a></li>').join(''));return}
-  const out=[];for(const f of F){const p=f.path.toLowerCase(),n=f.name.toLowerCase();if(!t.every(x=>p.includes(x)))continue;let s=-p.length*.01;for(const x of t){if(n.includes(x))s+=10;if(n.startsWith(x))s+=5}out.push([s,f])}
+  const out=[];for(const f of RD.files){const p=f.path.toLowerCase(),n=f.name.toLowerCase();if(!t.every(x=>p.includes(x)))continue;let s=-p.length*.01;for(const x of t){if(n.includes(x))s+=10;if(n.startsWith(x))s+=5}out.push([s,f])}
   out.sort((a,b)=>b[0]-a[0]);stat.textContent=out.length.toLocaleString()+' found';paint(out.slice(0,100).map(([,f])=>item(f)+'</a></li>').join(''))}
 async function textSearch(){const needle=q.value.trim(),g=++gen;if(needle.length<2){stat.textContent='';paint('');return}
-  const lo=needle.toLowerCase(),hits=[],sc=refScope&&!scopeAll?refScope.test:null;let tf=F.filter(f=>f.kind==='t'&&(!sc||sc(f)));stat.textContent='Searching…';
+  const lo=needle.toLowerCase(),hits=[],sc=refScope&&!scopeAll?refScope.test:null;let tf=RD.files.filter(f=>f.kind==='t'&&(!sc||sc(f)));stat.textContent='Searching…';
   if(tf.some(needsLoad)){await ensureTexts(tf,(d,n)=>{if(g===gen)stat.textContent=`Downloading files ${d}/${n}…`},()=>g!==gen);if(g!==gen)return;tf=tf.filter(f=>f.kind==='t'&&f.text!=null)}
   const wch='A-Za-z0-9_$'+(/-/.test(needle)?'\\-':''),wre=wordOnly&&new RegExp(`(^|[^${wch}])${needle.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')}(?=$|[^${wch}])`);
   const find=line=>{if(wre){const m=wre.exec(line);return m?m.index+m[1].length:-1}return line.toLowerCase().indexOf(lo)};
