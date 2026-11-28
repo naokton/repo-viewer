@@ -43,7 +43,9 @@ const DEMO = zip({
   // Markdown that tries to restyle the app, post a form, trigger app actions and shadow app elements
   'demo/docs/hostile.md':
     '# Hostile\n\nText.\n\n<style>body{display:none}</style>\n<form action="https://evil.example/"><input name="k"></form>\n' +
-    '<button data-act="remove" data-id="demo">Delete demo</button>\n<input id="skey" value="attacker">\n',
+    '<button data-act="remove" data-id="demo">Delete demo</button>\n<input id="skey" value="attacker">\n' +
+    '<a href="https://evil.example/" style="position:fixed;inset:0;z-index:99999">cover</a>\n' +
+    '<div popover id="fake">Fake settings</div><button popovertarget="fake">Open</button>\n',
 });
 const OTHER = zip({ 'other/notes.md': '# Notes\n\nHello world.\n' });
 
@@ -226,9 +228,20 @@ for (const src of [
             rawId: !!md.querySelector('#skey'),
             prefixedId: !!md.querySelector('#user-content-skey'),
             visible: getComputedStyle(document.body).display !== 'none',
+            styleAttr: !!md.querySelector('[style]'),
+            popover: !!md.querySelector('[popover], [popovertarget]'),
           };
         }),
-        { style: false, form: false, dataAct: false, rawId: false, prefixedId: true, visible: true },
+        {
+          style: false,
+          form: false,
+          dataAct: false,
+          rawId: false,
+          prefixedId: true,
+          visible: true,
+          styleAttr: false,
+          popover: false,
+        },
       ),
     );
     await page.click('.md button');

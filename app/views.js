@@ -81,9 +81,16 @@ export function showDir(d, signal) {
   }
 }
 /* Markdown comes from other people's repositories. Besides DOMPurify's defaults, drop <style> (it could restyle the
-   app or read attribute values) and <form>, drop data-* attributes (the app's own buttons use them, e.g. data-act), and
-   prefix id/name with "user-content-" so a README cannot shadow the app's elements such as #skey */
-const MD_PURIFY = { FORBID_TAGS: ['style', 'form'], ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true };
+   app or read attribute values) and <form>; drop style attributes and popovers, which could lay a link or a fake
+   screen over the whole app (GitHub drops style too; tables align with the align attribute); drop data-* attributes
+   (the app's own buttons use them, e.g. data-act); and prefix id/name with "user-content-" so a README cannot shadow
+   the app's elements such as #skey */
+const MD_PURIFY = {
+  FORBID_TAGS: ['style', 'form'],
+  FORBID_ATTR: ['style', 'popover', 'popovertarget', 'popovertargetaction'],
+  ALLOW_DATA_ATTR: false,
+  SANITIZE_NAMED_PROPS: true,
+};
 export function renderMd(el, text, path) {
   if (!window.marked || !window.DOMPurify) {
     el.innerHTML = `<pre>${esc(text)}</pre>`;
