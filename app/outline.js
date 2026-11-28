@@ -84,6 +84,17 @@ const OL_RX = {
     [/^([a-z_][\w']*)\s*::/, 'fn'],
   ],
 };
+/* lines skipped as comments, per family; null: none are skipped (no outline rule there can match one) */
+const OL_CMT_DEFAULT = /^\s*(\/\/|\/\*|\*\s|\*$|#(?!define))/;
+const OL_CMT = {
+  lisp: /^\s*;/,
+  c: /^\s*(\/\/|\/\*|\*)/,
+  /* not "#" or "* ", which start ID-selector and universal-selector rules */
+  css: /^\s*(\/\/|\/\*)/,
+  make: null,
+  toml: null,
+  yaml: null,
+};
 const OL_EXT = {
   js: 'js',
   jsx: 'js',
@@ -194,12 +205,11 @@ function buildOutline(f) {
     const fam = olFamily(f.name),
       rx = fam && OL_RX[fam];
     if (rx) {
-      const cmt =
-        fam === 'lisp' ? /^\s*;/ : fam === 'c' ? /^\s*(\/\/|\/\*|\*)/ : /^\s*(\/\/|\/\*|\*\s|\*$|#(?!define))/;
+      const cmt = fam in OL_CMT ? OL_CMT[fam] : OL_CMT_DEFAULT;
       const ls = f.text.split('\n');
       for (let i = 0; i < ls.length && items.length < 3000; i++) {
         const l = ls[i];
-        if (!l.trim() || (fam !== 'make' && fam !== 'toml' && fam !== 'yaml' && cmt.test(l))) continue;
+        if (!l.trim() || cmt?.test(l)) continue;
         for (const [re, kind] of rx) {
           const m = l.match(re);
           if (m) {
