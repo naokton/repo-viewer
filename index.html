@@ -259,7 +259,7 @@ async function importZip(file){
     memPut(id,buf);try{navigator.storage?.persist?.()}catch(e){}
     try{await IDB.put(id,buf);if(!await IDB.has(id))throw Error('not written')}catch(e){meta.volatile=1;meta.saveErr=(e&&(e.name&&e.name!=='Error'?e.name:e.message))||'unknown error'}
     REPOS=[meta,...REPOS.filter(r=>r.id!==id)];LS.set('gv-repos',REPOS);
-    closeAdd();build(meta,files);history.replaceState(null,'',location.pathname+location.search);route();
+    closeAdd();build(meta,files);history.replaceState(null,'','#d-0');route();
     toast(meta.volatile?`Loaded, but could not save on this device (${meta.saveErr}). It stays available until the app is closed.`:'Loaded and saved');
   }catch(e){if(st)st.textContent='Could not open the ZIP: '+e.message;else toast('Could not open the ZIP')}
 }
@@ -292,7 +292,7 @@ async function importGitHub(full,branch,targetId){const st=$('#impst');const say
     if(old&&old.kind==='gh'&&old.sha&&old.sha!==g.sha)purgeFiles(old);if(old&&old.kind!=='gh'){try{await IDB.del(old.id)}catch(e){}}
     const meta={id,kind:'gh',full:g.full,branch:g.branch,priv:g.priv,sha:g.sha,name:g.full+(branch?' @'+g.branch:''),size:tree.files.reduce((a,x)=>a+x[1],0),at:Date.now(),n:tree.files.length,truncated:tree.truncated};
     try{await IDB.put(id,tree,'trees')}catch(e){}try{navigator.storage?.persist?.()}catch(e){}
-    REPOS=[meta,...REPOS.filter(r=>r.id!==id)];LS.set('gv-repos',REPOS);closeAdd();build(meta,tree.files,true);history.replaceState(null,'',location.pathname+location.search);route();
+    REPOS=[meta,...REPOS.filter(r=>r.id!==id)];LS.set('gv-repos',REPOS);closeAdd();build(meta,tree.files,true);history.replaceState(null,'','#d-0');route();
     toast(old&&old.sha===g.sha?'Already up to date':tree.truncated?'Opened (GitHub returned a partial file list for this large repository)':'Opened from GitHub')}
   catch(e){say(e.message);if(!st)toast(e.message)}}
 async function purgeFiles(r){try{const d=await IDB.open();const t=d.transaction('files','readwrite'),pre=`${r.full}@${r.sha}:`;t.objectStore('files').delete(IDBKeyRange.bound(pre,pre+'￿'))}catch(e){}}
@@ -302,10 +302,10 @@ async function openRepo(id){
   main.innerHTML='<p class="note">Opening…</p>';
   if(meta.kind==='gh'){let tree=null;try{tree=await IDB.get(id,'trees')}catch(e){}
     if(!tree||tree.sha!==meta.sha){try{tree=await ghTree(meta.full,meta.sha);try{await IDB.put(id,tree,'trees')}catch(e){}}catch(e){history.replaceState(null,'','#lib');route();showLibrary(e.message);return}}
-    build(meta,tree.files,true);history.replaceState(null,'',location.pathname+location.search);route();return}
+    build(meta,tree.files,true);history.replaceState(null,'','#d-0');route();return}
   let buf=mem.get(id);if(!buf)try{buf=await IDB.get(id)}catch(e){}
   if(!buf){meta.missing=1;LS.set('gv-repos',REPOS);history.replaceState(null,'','#lib');route();showLibrary(`The files of “${meta.name}” are not saved on this device${meta.saveErr?' ('+meta.saveErr+')':''}. Tap Update and choose its ZIP again.`);return}
-  if(meta.missing){delete meta.missing;LS.set('gv-repos',REPOS)}memPut(id,buf);build(meta,fflate.unzipSync(buf));history.replaceState(null,'',location.pathname+location.search);route();
+  if(meta.missing){delete meta.missing;LS.set('gv-repos',REPOS)}memPut(id,buf);build(meta,fflate.unzipSync(buf));history.replaceState(null,'','#d-0');route();
 }
 async function removeRepo(id){if(!confirmDel(id))return;const rr=REPOS.find(r=>r.id===id);try{await IDB.del(id)}catch(e){}if(rr&&rr.kind==='gh'){try{await IDB.del(id,'trees')}catch(e){}purgeFiles(rr)}REPOS=REPOS.filter(r=>r.id!==id);LS.set('gv-repos',REPOS);if(R&&R.id===id){R=null;body.classList.add('norepo')}paintRepoSel();if(location.hash==='#lib'||!R){history.replaceState(null,'','#lib');route()}}
 const pend=new Set();function confirmDel(id){if(pend.has(id))return true;pend.add(id);toast('Press again to delete');setTimeout(()=>pend.delete(id),3000);return false}
@@ -685,7 +685,7 @@ async function trView(f,bd,start,fallback){
 }
 function route(){navSaveY();closePop();body.classList.remove('nav');const h=location.hash.slice(1),keep=pendingLine;let m;
   body.classList.remove('lib');$('#tb').disabled=$('#sb').disabled=false;
-  if(h==='lib'||h==='add'||!R){showLibrary();paintRepoSel();$('#tb').disabled=$('#sb').disabled=true;if(h==='add'){history.replaceState(null,'','#lib');openAdd()}}
+  if(!h||h==='lib'||h==='add'||!R){showLibrary();paintRepoSel();$('#tb').disabled=$('#sb').disabled=true;if(h==='add'){history.replaceState(null,'','#lib');openAdd()}}
   else if((m=h.match(/^f-(\d+)$/))&&F[+m[1]])showFile(F[+m[1]]);
   else if((m=h.match(/^d-(\d+)$/))&&dirs[+m[1]])showDir(dirs[+m[1]]);else showDir(dirs[0]);
   if(!keep)window.scrollTo(0,0)}
@@ -763,7 +763,7 @@ function paintDiag(){const el=$('#diag');if(!el)return;const pre=el.querySelecto
   el.querySelector('#dpersist').addEventListener('click',async()=>{let r;try{r=await navigator.storage.persist()}catch(e){r='error: '+e.name}toast('persist() → '+r);pre.textContent=await diagText()})}
 if('serviceWorker' in navigator&&/^(https:|http:\/\/localhost)/.test(location.href))navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(!window.fflate)main.innerHTML='<p class="note">Could not load libraries. Check your connection and reload.</p>';
-else{paintRepoSel();const last=LS.get('gv-last',null);if(last&&REPOS.some(r=>r.id===last))openRepo(last);else if(REPOS[0])openRepo(REPOS[0].id);else route()}
+else{paintRepoSel();const last=LS.get('gv-last',null);if(!location.hash)route();else if(last&&REPOS.some(r=>r.id===last))openRepo(last);else if(REPOS[0])openRepo(REPOS[0].id);else route()}
 }
 </script>
 </body>
