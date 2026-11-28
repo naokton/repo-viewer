@@ -1,31 +1,26 @@
 // Repo Viewer: File view and Markdown translation.
+const stopTr = () => {
+  if (TR) TR.abort();
+  TR = null;
+};
 /* o: see route() */
 async function showFile(f, o = {}) {
+  stopTr();
+  clearOL();
+  cur = f;
+  curDir = null;
+  setCrumbs(f.path, true);
   if (needsLoad(f)) {
-    clearOL();
-    cur = f;
-    curDir = null;
-    setCrumbs(f.path, true);
     main.innerHTML = `<p class="note">Loading ${esc(f.name)}…</p>`;
     try {
       await loadFile(f);
     } catch (e) {
       if (cur === f)
-        main.innerHTML = `<div class="card note">Could not load this file (${esc(e.message)}). ${R.full ? ghLink(f.path, 'Open on GitHub') : ''}</div>`;
+        main.innerHTML = `<div class="card note">Could not load this file (${esc(e.message)}). ${ghLink(f.path, 'Open on GitHub')}</div>`;
       return;
     }
     if (cur !== f) return;
   }
-  showFileNow(f, o);
-}
-function showFileNow(f, o) {
-  if (TR) {
-    TR.abort();
-    TR = null;
-  }
-  clearOL();
-  cur = f;
-  curDir = null;
   if (o.push !== false) navPush(f.path);
   expandTo(parent(f.path));
   renderTree();
@@ -33,9 +28,8 @@ function showFileNow(f, o) {
   const md = isMd(f.path) && f.kind === 't',
     t = f.kind === 't';
   const lines = t ? f.text.split('\n').length - (f.text.endsWith('\n') ? 1 : 0) : 0;
-  setCrumbs(f.path, true);
   main.innerHTML = `
-  <div class="tools">${md ? `<span class="seg" role="group" aria-label="View"><button data-v="preview">Preview</button><button data-v="source">Source</button><button data-v="translate">Translate</button></span>` : ''}${t ? `<button id="bol" aria-pressed="false">Outline</button>` : ''}${t ? `<button id="bw" aria-pressed="${prefs.wrap}">Wrap</button><button id="bm" aria-label="Smaller text">A−</button><button id="bp" aria-label="Larger text">A+</button><button id="bc">Copy</button>` : ''}<button id="bpath">Path</button>${R.full ? ghLink(f.path, 'GitHub') : ''}<span class="tm">${t ? lines.toLocaleString() + ' lines · ' : ''}${fmt(f.size)}</span></div><div class="fv"><div id="body"></div><nav id="ol" aria-label="Outline"></nav></div>`;
+  <div class="tools">${md ? `<span class="seg" role="group" aria-label="View"><button data-v="preview">Preview</button><button data-v="source">Source</button><button data-v="translate">Translate</button></span>` : ''}${t ? `<button id="bol" aria-pressed="false">Outline</button>` : ''}${t ? `<button id="bw" aria-pressed="${prefs.wrap}">Wrap</button><button id="bm" aria-label="Smaller text">A−</button><button id="bp" aria-label="Larger text">A+</button><button id="bc">Copy</button>` : ''}<button id="bpath">Path</button>${ghLink(f.path, 'GitHub')}<span class="tm">${t ? lines.toLocaleString() + ' lines · ' : ''}${fmt(f.size)}</span></div><div class="fv"><div id="body"></div><nav id="ol" aria-label="Outline"></nav></div>`;
   const bd = $('#body');
   $('#bpath').addEventListener('click', () => copy(f.path, 'Path copied'));
   body.classList.remove('prose');
@@ -55,16 +49,10 @@ function showFileNow(f, o) {
     main.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === mode));
     for (const id of ['#bw', '#bm', '#bp']) {
       const x = $(id);
-      if (x) {
-        x.disabled = pv;
-        x.title = pv ? 'Source view only' : '';
-      }
+      x.disabled = pv;
+      x.title = pv ? 'Source view only' : '';
     }
     body.classList.toggle('prose', pv);
-    if (mode !== 'translate' && TR) {
-      TR.abort();
-      TR = null;
-    }
     if (mode === 'translate') {
       trView(
         f,
@@ -79,6 +67,7 @@ function showFileNow(f, o) {
       );
       return;
     }
+    stopTr();
     if (pv) {
       bd.innerHTML = '<article class="md"></article>';
       renderMd(bd.firstChild, f.text, f.path);
