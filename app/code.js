@@ -100,8 +100,11 @@ function hlWord(rg) {
     if (rg) HLW.add(rg);
   } catch (e) {}
 }
+/* the open popup's lookups stop when it closes or another opens */
+let popCtl = new AbortController();
 export function closePop() {
   const p = pop();
+  popCtl.abort();
   hlWord(null);
   if (p && !p.hidden) p.hidden = true;
 }
@@ -171,8 +174,11 @@ export function onCodeTap(e) {
   openPop(word, line, rg ? rg.getBoundingClientRect() : t.getBoundingClientRect(), rg);
 }
 function openPop(word, line, rect, rg) {
+  popCtl.abort();
+  popCtl = new AbortController();
   const p = pop(),
-    from = cur;
+    from = cur,
+    sig = popCtl.signal;
   p.innerHTML = `<div class="ph"><code>${esc(word)}</code><button class="px" aria-label="Close">×</button></div><div class="pa"><button id="pdef" class="btn pri" disabled>Indexing…</button><button id="pref" class="btn">Find references</button></div><ul class="pl"></ul>`;
   p.hidden = false;
   hlWord(rg);
@@ -191,7 +197,7 @@ function openPop(word, line, rect, rg) {
   };
   const btn = $('#pdef');
   getIndex().then(map => {
-    if (p.hidden || cur !== from || !map) return;
+    if (sig.aborted || !map) return;
     const defs = rankDefs(map.get(word) || [], from, line);
     btn.disabled = !defs.length;
     btn.textContent = defs.length

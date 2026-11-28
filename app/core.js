@@ -119,6 +119,7 @@ export const SECRETS = {
       sessionStorage.removeItem(this.k(n));
       if (v) (remember ? localStorage : sessionStorage).setItem(this.k(n), v);
     } catch (e) {}
+    dispatchEvent(new Event('secrets')); /* views that depend on a key (the translate button) repaint */
   },
 };
 export const IDB = {

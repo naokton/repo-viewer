@@ -16,12 +16,11 @@ import {
   ic,
   main,
   parent,
-  prefs,
   textOf,
   toast,
   zipSha,
 } from './core.js';
-import { R, RD, REPOS, cur, ensureDir, rH, saveRepos, setRepo, setRepos } from './state.js';
+import { R, RD, REPOS, ensureDir, rH, saveRepos, setRepo, setRepos } from './state.js';
 import { enter, libView, route, toLib } from './route.js';
 import { diagHtml, paintDiag } from './diag.js';
 /* ZIPs that could not be saved on the device: their only copy until the app is closed */
@@ -448,7 +447,6 @@ export function openSettings(msg) {
     SECRETS.set('github', $('#gkey').value.trim(), $('#gkeyr').checked);
     closeAdd();
     toast('Settings saved');
-    if (cur && prefs.md === 'translate') route();
   };
   $('#sclr').onclick = () => {
     SECRETS.set('anthropic', '');

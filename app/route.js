@@ -10,12 +10,9 @@ import { diagText } from './diag.js';
    push: false when moving through Back/Forward, which must not add a history entry } */
 export function route(o = {}) {
   navSaveY();
-  closePop();
-  body.classList.remove('nav');
-  const h = location.hash.slice(1),
+  const signal = beginView(),
+    h = location.hash.slice(1),
     L = parseHash(h);
-  body.classList.remove('lib');
-  $('#tb').disabled = $('#sb').disabled = false;
   if (!L || !L.r) {
     if (L && showGhOffer(L)) return;
     showLibrary(!h || h === 'lib' || h === 'add' ? '' : 'That address is not a repository in your library.');
@@ -32,9 +29,21 @@ export function route(o = {}) {
       c = f ? fH(f) : dH(d);
     if (location.hash !== c)
       history.replaceState(null, '', c); /* one canonical address per page: right prefix, case and slash */
-    f ? showFile(f, o) : showDir(RD.dirs[RD.dirIdx.get(d)]);
+    f ? showFile(f, signal, o) : showDir(RD.dirs[RD.dirIdx.get(d)], signal);
   }
   if (!o.line) window.scrollTo(0, 0);
+}
+let view = new AbortController();
+/* end the view on screen (its downloads, translation, outline and popup) and start the next one;
+   async work of a view checks its signal instead of comparing what is shown */
+function beginView() {
+  view.abort();
+  view = new AbortController();
+  closePop();
+  clearOL();
+  body.classList.remove('nav', 'lib');
+  $('#tb').disabled = $('#sb').disabled = false;
+  return view.signal;
 }
 /* a GitHub address for a repository that is not in the library: offer to open it from GitHub */
 function showGhOffer(L) {
@@ -109,7 +118,6 @@ export function toLib(msg) {
   if (msg) showLibrary(msg);
 }
 export const libView = () => {
-  clearOL();
   setView(null, null);
   body.classList.add('lib', 'prose');
   setCrumbs(null);
