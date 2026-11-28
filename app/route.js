@@ -37,7 +37,7 @@ export function route(o = {}) {
       openAdd();
     }
   } else if (!R || R.id !== L.r.id) {
-    openRepo(L.r.id);
+    openRepo(L.r.id, signal);
     return;
   } else {
     const f = RD.byPath.get(L.p),

@@ -285,9 +285,13 @@ export async function importGitHub(full, branch, targetId) {
   }
 }
 const purgeFiles = r => IDB.delPrefix(fileKey(r, ''), 'files').catch(() => {});
-export async function openRepo(id) {
-  const meta = REPOS.find(r => r.id === id);
+/* open a library entry for the address shown. signal: aborts when the next view starts; after that nothing more
+   happens, so a slow open cannot replace or leave what is shown by then */
+export async function openRepo(id, signal) {
+  const meta = REPOS.find(r => r.id === id),
+    wanted = () => !signal.aborted;
   main.innerHTML = '<p class="note">Opening…</p>';
+  let entries;
   if (meta.kind === 'gh') {
     let tree = null;
     try {
@@ -298,32 +302,40 @@ export async function openRepo(id) {
         tree = await ghTree(meta.full, meta.sha);
         IDB.put(id, tree, 'trees').catch(() => {});
       } catch (e) {
-        toLib(e.message);
+        if (wanted()) toLib(e.message);
         return;
       }
     }
-    build(meta, treeEntries(tree.files));
-    route();
-    return;
-  }
-  let buf = mem.get(id);
-  if (!buf)
+    entries = treeEntries(tree.files);
+  } else {
+    let buf = mem.get(id);
+    if (!buf)
+      try {
+        buf = await IDB.get(id);
+      } catch (e) {}
+    if (!buf && !meta.missing) {
+      meta.missing = 1;
+      saveRepos();
+    } else if (buf && meta.missing) {
+      delete meta.missing;
+      saveRepos();
+    }
+    if (!wanted()) return;
+    if (!buf) {
+      toLib(
+        `The files of “${meta.name}” are not saved on this device${meta.saveErr ? ' (' + meta.saveErr + ')' : ''}. Tap Update and choose its ZIP again.`,
+      );
+      return;
+    }
     try {
-      buf = await IDB.get(id);
-    } catch (e) {}
-  if (!buf) {
-    meta.missing = 1;
-    saveRepos();
-    toLib(
-      `The files of “${meta.name}” are not saved on this device${meta.saveErr ? ' (' + meta.saveErr + ')' : ''}. Tap Update and choose its ZIP again.`,
-    );
-    return;
+      entries = zipEntries(fflate.unzipSync(buf)).entries;
+    } catch (e) {
+      toLib(`Could not open the ZIP of “${meta.name}” (${e.message}). Tap Update and choose its ZIP again.`);
+      return;
+    }
   }
-  if (meta.missing) {
-    delete meta.missing;
-    saveRepos();
-  }
-  build(meta, zipEntries(fflate.unzipSync(buf)).entries);
+  if (!wanted()) return;
+  build(meta, entries);
   route();
 }
 export async function removeRepo(id) {
