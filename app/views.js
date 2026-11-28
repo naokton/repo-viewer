@@ -57,15 +57,12 @@ function showDir(d) {
   if (!d.path) {
     const rec = recent();
     head = `<section class="card"><h1>${esc(R.name)}</h1><div class="meta">${R.sha ? esc(R.sha.slice(0, 7)) + ' · ' : ''}${RD.files.length.toLocaleString()} file${RD.files.length === 1 ? '' : 's'} · ${fmt(R.size)} · imported ${esc(new Date(R.at).toLocaleString('en-US'))}</div>
-    <div class="tools">${R.full ? `<a href="${gh('', 1)}" target="_blank" rel="noopener">GitHub ↗</a>` : ''}<button id="gedit">Update…</button></div>
+    <div class="tools">${R.full ? `<a href="${gh('', 1)}" target="_blank" rel="noopener">GitHub ↗</a>` : ''}<button id="gedit" data-act="edit">Update…</button></div>
     ${rec.length ? `<div class="rdh">Recent files</div><div class="chips">${rec.map(f => `<a href="${fH(f)}" title="${esc(f.path)}">${esc(f.name)}</a>`).join('')}</div>` : ''}</section>`;
   } else
     head = `<div class="meta dm">${d.dirs.length + d.files.length} item${d.dirs.length + d.files.length === 1 ? '' : 's'}</div>`;
   setCrumbs(d.path, false);
   main.innerHTML = head + `<ul class="list">${rows || '<li class="note">Empty folder</li>'}</ul><div id="rd"></div>`;
-  if (!d.path) {
-    $('#gedit').addEventListener('click', () => openAdd(R));
-  }
   const rf = d.files.map(i => RD.files[i]).find(f => /^readme(\.md|\.markdown)?$/i.test(f.name));
   if (rf && rf.kind === 't') {
     const el = $('#rd');

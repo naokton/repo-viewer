@@ -466,15 +466,14 @@ const closeAdd = () => {
   $('#addbody').innerHTML = '';
   addTarget = null;
 };
-const diagHtml = `<details class="diag" id="diag"><summary>Storage diagnostics</summary><div class="acts"><button id="dcopy" class="btn">Copy</button><button id="dpersist" class="btn">Request persistent storage</button></div><pre></pre></details>`;
+const diagHtml = `<details class="diag" id="diag"><summary>Storage diagnostics</summary><div class="acts"><button id="dcopy" class="btn" data-act="diagcopy">Copy</button><button id="dpersist" class="btn" data-act="diagpersist">Request persistent storage</button></div><pre></pre></details>`;
 function showLibrary(msg) {
   libView();
   $('#tree').innerHTML = R ? $('#tree').innerHTML : '';
   if (!REPOS.length) {
-    main.innerHTML = `<section class="card"><h1>Welcome to Repo Viewer</h1>${addFormHtml(msg)}<div class="acts"><button id="setbtn" class="btn">Settings</button></div></section>${diagHtml}${buildLine()}`;
+    main.innerHTML = `<section class="card"><h1>Welcome to Repo Viewer</h1>${addFormHtml(msg)}<div class="acts"><button id="setbtn" class="btn" data-act="settings">Settings</button></div></section>${diagHtml}${buildLine()}`;
     bindAddForm();
     paintDiag();
-    $('#setbtn').addEventListener('click', () => openSettings());
     return;
   }
   main.innerHTML = `<section class="card"><h1>Library</h1><div class="meta">${REPOS.length} repositor${REPOS.length === 1 ? 'y' : 'ies'} saved on this device<span id="stor"></span></div></section>
@@ -482,13 +481,11 @@ function showLibrary(msg) {
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }))
     .map(
       r =>
-        `<li><a href="${esc(rH(r))}">${ic('i-dir', 'dirc')}<span class="nm"><b>${esc(r.name)}</b><small>${r.kind === 'gh' ? 'GitHub · ' : 'ZIP · '}${r.missing || r.volatile ? `<span class="warn">${r.missing ? 'files not saved on this device — Update to re-import' : 'not saved on this device' + (r.saveErr ? ' (' + esc(r.saveErr) + ')' : '')}</span> · ` : ''}${r.full ? 'github.com/' + esc(r.full) + (r.branch ? ' @' + esc(r.branch) : '') + ' · ' : 'not linked to GitHub · '}${r.sha ? esc(r.sha.slice(0, 7)) + ' · ' : ''}${r.n ? r.n.toLocaleString() + ' files · ' : ''}${fmt(r.size)} · ${esc(new Date(r.at).toLocaleDateString('en-US'))}</small></span></a><button data-upd="${esc(r.id)}">Update</button><button data-del="${esc(r.id)}">Delete</button></li>`,
+        `<li><a href="${esc(rH(r))}">${ic('i-dir', 'dirc')}<span class="nm"><b>${esc(r.name)}</b><small>${r.kind === 'gh' ? 'GitHub · ' : 'ZIP · '}${r.missing || r.volatile ? `<span class="warn">${r.missing ? 'files not saved on this device — Update to re-import' : 'not saved on this device' + (r.saveErr ? ' (' + esc(r.saveErr) + ')' : '')}</span> · ` : ''}${r.full ? 'github.com/' + esc(r.full) + (r.branch ? ' @' + esc(r.branch) : '') + ' · ' : 'not linked to GitHub · '}${r.sha ? esc(r.sha.slice(0, 7)) + ' · ' : ''}${r.n ? r.n.toLocaleString() + ' files · ' : ''}${fmt(r.size)} · ${esc(new Date(r.at).toLocaleDateString('en-US'))}</small></span></a><button data-act="update" data-id="${esc(r.id)}">Update</button><button data-act="remove" data-id="${esc(r.id)}">Delete</button></li>`,
     )
     .join('')}</ul>
-  <div class="acts"><button id="addbtn" class="btn pri">+ Add repository</button><button id="setbtn" class="btn">Settings</button></div>${msg ? `<p class="meta">${esc(msg)}</p>` : ''}${diagHtml}${buildLine()}`;
+  <div class="acts"><button id="addbtn" class="btn pri" data-act="add">+ Add repository</button><button id="setbtn" class="btn" data-act="settings">Settings</button></div>${msg ? `<p class="meta">${esc(msg)}</p>` : ''}${diagHtml}${buildLine()}`;
   paintDiag();
-  $('#addbtn').addEventListener('click', () => openAdd());
-  $('#setbtn').addEventListener('click', () => openSettings());
   navigator.storage
     ?.estimate?.()
     .then(e => {
@@ -496,17 +493,6 @@ function showLibrary(msg) {
       if (el && e && e.quota) el.textContent = ` · storage ${fmt(e.usage || 0)} used of ${fmt(e.quota)}`;
     })
     .catch(() => {});
-  main.querySelectorAll('[data-upd]').forEach(b =>
-    b.addEventListener('click', () => {
-      const r = REPOS.find(x => x.id === b.dataset.upd);
-      if (!r) return;
-      if (r.kind === 'gh') {
-        toast('Checking GitHub…');
-        importGitHub(r.full, r.id.includes('#') ? r.branch : '', r.id);
-      } else openAdd(r);
-    }),
-  );
-  main.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => removeRepo(b.dataset.del)));
 }
 $('#zf').addEventListener('change', e => {
   const f = e.target.files[0];
