@@ -1,4 +1,5 @@
 // Repo Viewer: Go to definition, outline column, syntax highlighting languages.
+import { closeLayer, openLayer } from './layers.js';
 import { $, body, esc, main, parent, prefs, resolve, savePrefs, tick } from './core.js';
 import { isMd } from './types.js';
 import { R, RD, cur, fH } from './state.js';
@@ -107,12 +108,7 @@ function hlWord(rg) {
 }
 /* the open popup's lookups stop when it closes or another opens */
 let popCtl = new AbortController();
-export function closePop() {
-  const p = pop();
-  popCtl.abort();
-  hlWord(null);
-  if (p && !p.hidden) p.hidden = true;
-}
+export const closePop = () => closeLayer(pop());
 function caretAt(x, y) {
   if (document.caretPositionFromPoint) {
     const c = document.caretPositionFromPoint(x, y);
@@ -185,7 +181,10 @@ function openPop(word, line, rect, rg) {
     from = cur,
     sig = popCtl.signal;
   p.innerHTML = `<div class="ph"><code>${esc(word)}</code><button class="px" aria-label="Close">×</button></div><div class="pa"><button id="pdef" class="btn pri" disabled>Indexing…</button><button id="pref" class="btn">Find references</button></div><ul class="pl"></ul>`;
-  p.hidden = false;
+  openLayer(p, () => {
+    popCtl.abort();
+    hlWord(null);
+  });
   hlWord(rg);
   const place = () => {
     const pw = p.offsetWidth,
@@ -239,7 +238,6 @@ const olWide = () => matchMedia('(min-width:1000px)').matches;
 export function clearOL() {
   OL = null;
   body.classList.remove('olon');
-  closeOLSheet();
 }
 function olList(host, items, q, onPick) {
   const qq = q.trim().toLowerCase(),
@@ -360,7 +358,6 @@ export function setupOutline(f) {
   });
   paintOLState();
 }
-export const closeOLSheet = () => ($('#olsheet').hidden = true);
 function openOLSheet() {
   if (!OL) return;
   const sh = $('#olsheet'),
@@ -368,11 +365,11 @@ function openOLSheet() {
     qi = $('#olsq');
   qi.value = '';
   const pick = it => {
-    closeOLSheet();
-    setTimeout(() => olJump(it), 30);
+    closeLayer(sh);
+    olJump(it);
   };
   olList(ul, OL.items, '', pick);
   qi.oninput = () => olList(ul, OL.items, qi.value, pick);
   $('#olsn').textContent = OL.items.length;
-  sh.hidden = false;
+  openLayer(sh);
 }

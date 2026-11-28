@@ -1,4 +1,5 @@
 // Repo Viewer: Search: file names and contents.
+import { closeLayer, openLayer } from './layers.js';
 import { $, body, esc, extOf, parent, tick } from './core.js';
 import { R, RD, cur, fH } from './state.js';
 import { goTo } from './route.js';
@@ -19,15 +20,14 @@ export function openFinder() {
   if (!R || body.classList.contains('lib')) return;
   refScope = null;
   paintScope();
-  $('#finder').hidden = false;
+  showFinder();
   q.select();
   q.focus();
   search();
 }
-export const closeFinder = () => {
-  $('#finder').hidden = true;
-  gen++;
-};
+/* closing it drops searches still running */
+const showFinder = () => openLayer($('#finder'), () => gen++);
+const closeFinder = () => closeLayer($('#finder'));
 function setMode(m) {
   mode = m;
   $('#fw').hidden = m !== 'text';
@@ -203,6 +203,6 @@ export function openRefs(word) {
   wordOnly = true;
   $('#fw').setAttribute('aria-pressed', 'true');
   q.value = word;
-  $('#finder').hidden = false;
+  showFinder();
   setMode('text');
 }

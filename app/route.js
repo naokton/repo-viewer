@@ -1,9 +1,10 @@
 // Repo Viewer: Routing: the address decides what is shown.
+import { closeLayers } from './layers.js';
 import { $, body, cleanFull, copy, esc, main, toast } from './core.js';
 import { NAV, R, RD, REPOS, dH, fH, navSaveY, navTarget, parseHash, rH, setView } from './state.js';
 import { importGitHub, openAdd, openRepo, openSettings, removeRepo, showLibrary } from './repos.js';
 import { renderTree, showDir } from './views.js';
-import { clearOL, closePop } from './code.js';
+import { clearOL } from './code.js';
 import { showFile } from './file.js';
 import { diagText } from './diag.js';
 /* o: { y: restore this scroll position, push: false when moving through Back/Forward, which saved the position
@@ -38,7 +39,7 @@ let view = new AbortController();
 function beginView() {
   view.abort();
   view = new AbortController();
-  closePop();
+  closeLayers();
   clearOL();
   body.classList.remove('nav', 'lib');
   $('#tb').disabled = $('#sb').disabled = false;
