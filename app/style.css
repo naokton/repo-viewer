@@ -432,6 +432,10 @@ body.prose main {
   margin: 0 0 12px;
   font-size: 12.5px;
 }
+/* the language and model selects, redrawn as parts are saved, lay out as items of the bar */
+#trsel {
+  display: contents;
+}
 .trbar select {
   height: 28px;
   cursor: pointer;
