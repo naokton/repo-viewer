@@ -21,7 +21,7 @@ import {
   zipSha,
 } from './core.js';
 import { kindOf } from './types.js';
-import { R, RD, REPOS, ensureDir, parseHash, rH, saveRepos, setRepo, setRepos } from './state.js';
+import { R, RD, REPOS, ensureDir, rH, saveRepos, setRepo, setRepos } from './state.js';
 import { enter, libView, route, toLib } from './route.js';
 import { diagHtml, paintDiag } from './diag.js';
 /* ZIPs that could not be saved on the device: their only copy until the app is closed */
@@ -280,11 +280,11 @@ export async function importGitHub(full, branch, targetId) {
   }
 }
 const purgeFiles = r => IDB.delPrefix(fileKey(r, ''), 'files').catch(() => {});
-/* open a library entry for the address shown; when the address moves on while its files are read or
-   downloaded, nothing more happens, so a slow open cannot replace or leave what is shown by then */
-export async function openRepo(id) {
+/* open a library entry for the address shown. signal: aborts when the next view starts; after that nothing more
+   happens, so a slow open cannot replace or leave what is shown by then */
+export async function openRepo(id, signal) {
   const meta = REPOS.find(r => r.id === id),
-    wanted = () => parseHash(location.hash.slice(1))?.r?.id === id;
+    wanted = () => !signal.aborted;
   main.innerHTML = '<p class="note">Opening…</p>';
   let entries;
   if (meta.kind === 'gh') {
