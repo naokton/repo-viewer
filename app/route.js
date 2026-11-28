@@ -1,7 +1,21 @@
 // Repo Viewer: Routing: the address decides what is shown.
 import { closeLayers } from './layers.js';
 import { $, body, cleanFull, copy, esc, main, toast } from './core.js';
-import { NAV, R, RD, REPOS, dH, fH, navMove, navSaveY, navTarget, parseHash, rH, setView } from './state.js';
+import {
+  NAV,
+  R,
+  RD,
+  REPOS,
+  dH,
+  fH,
+  navMove,
+  navSaveY,
+  navTarget,
+  parseHash,
+  pinnedBranch,
+  rH,
+  setView,
+} from './state.js';
 import { importGitHub, openAdd, openRepo, openSettings, removeRepo, showLibrary } from './repos.js';
 import { renderTree, showDir } from './views.js';
 import { clearOL } from './code.js';
@@ -75,7 +89,7 @@ const ACTIONS = {
     if (!r) return;
     if (r.kind === 'gh') {
       toast('Checking GitHub…');
-      importGitHub(r.full, r.id.includes('#') ? r.branch : '', r.id);
+      importGitHub(r.full, pinnedBranch(r), r.id);
     } else openAdd(r);
   },
   remove: b => removeRepo(b.dataset.id),
