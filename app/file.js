@@ -1,5 +1,6 @@
 // Repo Viewer: File view and Markdown translation.
-async function showFile(f) {
+/* o: see route() */
+async function showFile(f, o = {}) {
   if (needsLoad(f)) {
     clearOL();
     cur = f;
@@ -15,9 +16,9 @@ async function showFile(f) {
     }
     if (cur !== f) return;
   }
-  showFileNow(f);
+  showFileNow(f, o);
 }
-function showFileNow(f) {
+function showFileNow(f, o) {
   if (TR) {
     TR.abort();
     TR = null;
@@ -25,7 +26,7 @@ function showFileNow(f) {
   clearOL();
   cur = f;
   curDir = null;
-  navPush(f.path);
+  if (o.push !== false) navPush(f.path);
   expandTo(parent(f.path));
   renderTree();
   LS.set('gv-r-' + R.id, [f.path, ...LS.get('gv-r-' + R.id, []).filter(p => p !== f.path)].slice(0, 10));
@@ -46,9 +47,10 @@ function showFileNow(f) {
     bd.innerHTML = `<img class="pv" alt="${esc(f.name)}" src="${blobUrl(f)}">`;
     return;
   }
+  let line = o.line || 0; /* shown in Source view, then forgotten */
   /* clicked: the Translate button was just pressed, so translate even with nothing saved yet */
   const draw = (clicked = false) => {
-    const mode = !md || pendingLine ? 'source' : prefs.md,
+    const mode = !md || line ? 'source' : prefs.md,
       pv = mode !== 'source';
     main.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === mode));
     for (const id of ['#bw', '#bm', '#bp']) {
@@ -101,19 +103,15 @@ function showFileNow(f) {
     const rows = splitLines(html);
     if (f.text.endsWith('\n') && rows.length > 1) rows.pop();
     bd.innerHTML = `<div class="code${prefs.wrap ? ' wrapped' : ''}"><div class="lines hljs">${rows.map((l, k) => `<span class="n">${k + 1}</span><span class="t">${l}</span>`).join('')}</div></div>`;
-    if (pendingLine) {
-      const n = markLine(pendingLine);
+    if (line) {
+      const n = markLine(line);
       if (n) window.scrollTo({ top: n.getBoundingClientRect().top + scrollY - innerHeight / 3 });
-      pendingLine = 0;
+      line = 0;
     }
   };
   draw();
   setupOutline(f);
-  if (pendingY != null) {
-    const y = pendingY;
-    pendingY = null;
-    requestAnimationFrame(() => scrollTo(0, y));
-  }
+  if (o.y != null) requestAnimationFrame(() => scrollTo(0, o.y));
   main.querySelectorAll('.seg button').forEach(x =>
     x.addEventListener('click', () => {
       if (x.dataset.v === 'translate' && prefs.md === 'translate' && TR) return;

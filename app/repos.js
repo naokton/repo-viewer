@@ -7,7 +7,7 @@ function build(meta, files, remote) {
   R = meta;
   RD = repoData();
   cur = null;
-  NAV = { s: [], i: -1, move: false };
+  NAV = { s: [], i: -1 };
   if (remote) {
     RD.files = files
       .slice()

@@ -150,12 +150,15 @@ $('#fw').addEventListener('click', () => {
 });
 res.addEventListener('click', e => {
   const a = e.target.closest('a');
-  if (!a) return;
-  pendingLine = +a.dataset.line || 0;
+  if (!a || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; /* let the browser open new tabs */
+  const href = a.getAttribute('href'),
+    line = +a.dataset.line || 0;
   closeFinder();
-  if (location.hash === a.getAttribute('href')) {
+  /* a content hit carries its line; a file-name hit to the page already shown still reloads it */
+  if (line || location.hash === href) {
     e.preventDefault();
-    route();
+    if (location.hash !== href) history.pushState(null, '', href);
+    route({ line });
   }
 });
 q.addEventListener('keydown', e => {
@@ -184,7 +187,6 @@ $('#th').addEventListener('click', () => {
 function redrawMmd() {
   if (document.querySelector('.mmd') && $('#finder').hidden) {
     const y = scrollY;
-    pendingLine = 0;
     route();
     setTimeout(() => scrollTo(0, y), 60);
   }
