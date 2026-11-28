@@ -18,7 +18,8 @@ const server = http.createServer((req, res) => {
 });
 
 const zip = files => Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))));
-const DEMO = zip({ 'demo/README.md': '# Demo\n\nSee [the code](src/my%20dir/a%20b.js).\n', 'demo/src/my dir/a b.js': 'function foo(){}\n', 'demo/z.txt': 'x\n' });
+const DEMO = zip({ 'demo/README.md': '# Demo\n\nSee [the code](src/my%20dir/a%20b.js).\n', 'demo/src/my dir/a b.js': 'function foo(){}\n', 'demo/z.txt': 'x\n',
+  'demo/docs/diagram.md': '# Diagram\n\n```mermaid\nflowchart LR\n  A --> B\n```\n', 'demo/lib/x.ex': 'defmodule X do\n  def hi, do: :ok\nend\n' });
 const OTHER = zip({ 'other/notes.md': '# Notes\n\nHello world.\n' });
 
 async function mockApis(page) {
@@ -42,6 +43,7 @@ async function mockApis(page) {
   const BASE = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch(), page = await browser.newPage(), errors = [];
   page.setDefaultTimeout(5000);
+  page.on('console', m => { if (m.type() === 'error') errors.push(`console: ${m.text()} (after step ${passed})`); });
   page.on('pageerror', e => errors.push(`${e.message} (after step ${passed})`));
   await mockApis(page);
   let passed = 0;
@@ -59,7 +61,7 @@ async function mockApis(page) {
 
   try {
     await go(''); await expect('first visit shows Welcome', '', 'Welcome to Repo Viewer');
-    await importZip(DEMO, 'demo.zip'); await expect('ZIP import opens its top folder', '#zip/demo/', '3 files');
+    await importZip(DEMO, 'demo.zip'); await expect('ZIP import opens its top folder', '#zip/demo/', '5 files');
     await page.click('#main .list a[href$="/src/"]'); await expect('folder link', '#zip/demo/src/', 'my dir');
     await page.click('#main .list a[href$="/my%20dir/"]'); await expect('nested folder with a space', '#zip/demo/src/my dir/', 'a b.js');
     await page.reload(); await expect('reload keeps the folder', '#zip/demo/src/my dir/', 'a b.js');
@@ -72,14 +74,18 @@ async function mockApis(page) {
     await go('#zip/demo/src/my dir/a b.js'); await expect('address switches repository', '#zip/demo/src/my dir/a b.js', 'function');
     await page.goBack(); await expect('Back switches repository again', '#zip/other/', '1 file');
     await go(''); await expect('bare address shows the Library', '', '2 repositories');
-    await page.click('#main a[href="#zip/demo/"]'); await expect('Library link opens the repository', '#zip/demo/', '3 files');
+    await page.click('#main a[href="#zip/demo/"]'); await expect('Library link opens the repository', '#zip/demo/', '5 files');
 
     await page.click('#sb'); await page.fill('#q', 'a b'); await page.waitForSelector('#res li a[href$="a%20b.js"]'); passed++;
     await page.click('#finder .tabs button[data-m="text"]'); await page.fill('#q', 'foo'); await page.waitForSelector('#res li a[href*="a%20b.js"]'); passed++;
     await page.click('#res li a'); await expect('content search result opens the file', '#zip/demo/src/my dir/a b.js', 'function');
 
-    await go('#gh/demo/src');await expect('wrong prefix and missing slash are corrected', '#zip/demo/src/', 'my dir');
-    await go('#zip/demo/missing.txt'); await expect('unknown path goes to the top folder', '#zip/demo/', '3 files');
+    await go('#zip/demo/docs/diagram.md'); await page.waitForSelector('.md .mmd svg', { timeout: 15000 }); passed++; // Mermaid loads on demand
+    await go('#zip/demo/lib/x.ex'); await page.waitForSelector('#main .hljs-keyword'); passed++; // extra language loads on demand
+    await go('#lib'); await page.waitForFunction(() => /#[0-9a-f]{6}/.test(document.querySelector('.build')?.textContent || '')); passed++; // build ID
+
+    await go('#gh/demo/src'); await expect('wrong prefix and missing slash are corrected', '#zip/demo/src/', 'my dir');
+    await go('#zip/demo/missing.txt'); await expect('unknown path goes to the top folder', '#zip/demo/', '5 files');
     await go('#zip/nope/x'); await expect('unknown ZIP repository shows the Library', '#zip/nope/x', 'not a repository in your library');
 
     await go('#gh/acme/tools/src/app.js'); await expect('unknown GitHub repository shows the offer', '#gh/acme/tools/src/app.js', 'Open from GitHub');
