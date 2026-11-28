@@ -1,4 +1,10 @@
-// Repo Viewer: Go to definition, references, outline column, syntax highlighting languages.
+// Repo Viewer: Go to definition, outline column, syntax highlighting languages.
+import { $, body, esc, extOf, isMd, loadScript, main, parent, prefs, resolve, savePrefs, tick } from './core.js';
+import { R, RD, cur, fH, navPush, navSaveY } from './state.js';
+import { navPaint, route } from './route.js';
+import { ensureTexts } from './repos.js';
+import { NAMED, buildOutline, olFamily } from './outline.js';
+import { openRefs } from './finder.js';
 /* ---------- go to definition ---------- */
 /* RD is replaced together with R, so one index per RD is one per repository */
 function getIndex() {
@@ -81,7 +87,7 @@ function rankDefs(list, from, line) {
     .sort((a, b) => a[0] - b[0] || a[1].f.path.length - b[1].f.path.length || a[1].line - b[1].line)
     .map(x => x[1]);
 }
-const pop = () => $('#defpop');
+export const pop = () => $('#defpop');
 let HLW = null;
 function hlWord(rg) {
   try {
@@ -94,7 +100,7 @@ function hlWord(rg) {
     if (rg) HLW.add(rg);
   } catch (e) {}
 }
-function closePop() {
+export function closePop() {
   const p = pop();
   hlWord(null);
   if (p && !p.hidden) p.hidden = true;
@@ -132,7 +138,7 @@ function rangeIn(el, a, b) {
   }
   return sa && sb ? r : null;
 }
-function onCodeTap(e) {
+export function onCodeTap(e) {
   const t = e.target.closest('#body .lines .t');
   if (!t || !cur) {
     return;
@@ -223,39 +229,11 @@ function gotoDef(d) {
   history.pushState(null, '', fH(d.f));
   route({ line: d.line });
 }
-function scopeFor(f) {
-  const fam = olFamily(f.name),
-    e = extOf(f.name);
-  if (fam) {
-    const ex = Object.keys(OL_EXT).filter(k => OL_EXT[k] === fam);
-    return { label: e ? (ex.length > 1 ? `.${e} + related` : '.' + e) : f.name, test: g => olFamily(g.name) === fam };
-  }
-  return e ? { label: '.' + e, test: g => extOf(g.name) === e } : { label: f.name, test: g => g.name === f.name };
-}
-function paintScope() {
-  const b = $('#fsc');
-  b.hidden = !refScope || mode !== 'text';
-  if (refScope) {
-    b.textContent = scopeAll ? 'All files' : refScope.label;
-    b.setAttribute('aria-pressed', !scopeAll);
-    b.title = scopeAll
-      ? 'Searching all files — tap to limit to ' + refScope.label
-      : 'Only ' + refScope.label + ' files — tap to search all files';
-  }
-}
-function openRefs(word) {
-  if (!R) return;
-  refScope = scopeFor(cur);
-  scopeAll = false;
-  wordOnly = true;
-  $('#fw').setAttribute('aria-pressed', 'true');
-  q.value = word;
-  $('#finder').hidden = false;
-  setMode('text');
-}
-
+/* the outline of the file shown, and the pending scroll-spy frame */
+let OL = null,
+  olRaf = 0;
 const olWide = () => matchMedia('(min-width:1000px)').matches;
-function clearOL() {
+export function clearOL() {
   OL = null;
   body.classList.remove('olon');
   closeOLSheet();
@@ -280,7 +258,7 @@ function olList(host, items, q, onPick) {
 /* the code view is a grid of two spans per line: the number, then the text */
 const lineEl = (g, line) => g.children[(line - 1) * 2];
 /* highlight one line of the code view; returns its number cell */
-function markLine(line) {
+export function markLine(line) {
   const g = main.querySelector('#body .lines'),
     n = g && lineEl(g, line);
   if (!n) return null;
@@ -360,7 +338,7 @@ function paintOLState() {
   if (on) olSpy();
 }
 addEventListener('resize', paintOLState);
-function setupOutline(f) {
+export function setupOutline(f) {
   const b = $('#bol'),
     items = buildOutline(f);
   OL = { f, items };
@@ -379,7 +357,7 @@ function setupOutline(f) {
   });
   paintOLState();
 }
-const closeOLSheet = () => ($('#olsheet').hidden = true);
+export const closeOLSheet = () => ($('#olsheet').hidden = true);
 function openOLSheet() {
   if (!OL) return;
   const sh = $('#olsheet'),
@@ -420,7 +398,7 @@ const LMAP = {
   jsonc: 'json',
   plist: 'xml',
 };
-const XLANG = {
+export const XLANG = {
   el: 'lisp',
   elisp: 'lisp',
   'emacs-lisp': 'lisp',
@@ -476,14 +454,14 @@ const XLANG = {
 };
 /* resolves true once highlight.js knows language n */
 const hasLang = n => !!(window.hljs && hljs.getLanguage(n));
-const loadLang = n =>
+export const loadLang = n =>
   hasLang(n)
     ? Promise.resolve(true)
     : loadScript(`lib/languages/${n}.min.js`).then(
         () => hasLang(n),
         () => false,
       );
-function langOf(name) {
+export function langOf(name) {
   if (!window.hljs) return null;
   const l = name.toLowerCase(),
     k = l.startsWith('dockerfile.') || l.endsWith('.dockerfile') ? 'dockerfile' : NAMED[l]?.[0];

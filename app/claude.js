@@ -1,5 +1,5 @@
 // Repo Viewer: Anthropic Messages API (user's own key, called directly from the browser).
-/* ---------- Anthropic Messages API (user's own key, called directly from the browser) ---------- */
+import { SECRETS } from './core.js';
 const apiMsg = t => {
   try {
     return JSON.parse(t).error.message;
@@ -7,7 +7,7 @@ const apiMsg = t => {
     return (t || '').slice(0, 200);
   }
 };
-async function claudeStream(prompt, o = {}) {
+export async function claudeStream(prompt, o = {}) {
   const key = SECRETS.get('anthropic');
   if (!key) throw { code: 'no_key', message: 'No API key' };
   const bodyObj = { model: o.model, max_tokens: 16000, stream: true, messages: [{ role: 'user', content: prompt }] };

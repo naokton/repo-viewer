@@ -1,4 +1,5 @@
 // Repo Viewer: Outline extraction.
+import { extOf, isMd, splitFm } from './core.js';
 /* ---------- outline (light regex based) ---------- */
 const OL_RX = {
   js: [
@@ -95,7 +96,7 @@ const OL_CMT = {
   toml: null,
   yaml: null,
 };
-const OL_EXT = {
+export const OL_EXT = {
   js: 'js',
   jsx: 'js',
   mjs: 'js',
@@ -155,7 +156,7 @@ const OL_EXT = {
   hs: 'hs',
 };
 /* file names that give their language without an extension: [highlight.js language, outline family] */
-const NAMED = {
+export const NAMED = {
   makefile: ['makefile', 'make'],
   gnumakefile: ['makefile', 'make'],
   '.emacs': ['lisp', 'lisp'],
@@ -166,7 +167,7 @@ const NAMED = {
   '.vimrc': ['vim'],
   _vimrc: ['vim'],
 };
-function olFamily(name) {
+export function olFamily(name) {
   const l = name.toLowerCase(),
     e = extOf(l);
   return NAMED[l]?.[1] || (e === 'mk' ? 'make' : OL_EXT[e]) || null;
@@ -208,7 +209,7 @@ function mdHeads(text) {
   out.forEach((h, k) => (h.hi = k));
   return out;
 }
-function buildOutline(f) {
+export function buildOutline(f) {
   if (f._ol) return f._ol;
   let items = [];
   if (isMd(f.path)) items = mdHeads(f.text);
@@ -244,5 +245,3 @@ function buildOutline(f) {
   }
   return (f._ol = items);
 }
-let OL = null,
-  olRaf = 0;

@@ -1,6 +1,10 @@
 // Repo Viewer: Library, file tree, folder view, Markdown and Mermaid.
-/* ---------- views ---------- */
-function renderTree() {
+import { $, LS, body, decUri, esc, fmt, ic, icon, loadScript, main, parent, resolve, splitFm } from './core.js';
+import { R, RD, blobUrl, cur, curDir, dH, fH, gh, ghLink, setView } from './state.js';
+import { setCrumbs } from './route.js';
+import { loadFile, needsLoad } from './repos.js';
+import { XLANG, clearOL, loadLang } from './code.js';
+export function renderTree() {
   const sub = d =>
     d.dirs
       .map(j => {
@@ -22,22 +26,21 @@ function renderTree() {
     s.scrollTop = on.offsetTop - s.clientHeight / 2;
 }
 
-function expandTo(p) {
+export function expandTo(p) {
   while (p) {
     RD.open.add(p);
     p = parent(p);
   }
 }
-const recent = () =>
+export const recent = () =>
   LS.get('gv-r-' + R.id, [])
     .map(p => RD.byPath.get(p))
     .filter(Boolean);
 
-function showDir(d) {
+export function showDir(d) {
   clearOL();
   body.classList.add('prose');
-  cur = null;
-  curDir = d.path;
+  setView(null, d.path);
   expandTo(d.path);
   renderTree();
   const rows =
@@ -77,7 +80,7 @@ function showDir(d) {
    app or read attribute values) and <form>, drop data-* attributes (the app's own buttons use them, e.g. data-act), and
    prefix id/name with "user-content-" so a README cannot shadow the app's elements such as #skey */
 const MD_PURIFY = { FORBID_TAGS: ['style', 'form'], ALLOW_DATA_ATTR: false, SANITIZE_NAMED_PROPS: true };
-function renderMd(el, text, path) {
+export function renderMd(el, text, path) {
   if (!window.marked || !window.DOMPurify) {
     el.innerHTML = `<pre>${esc(text)}</pre>`;
     return;
@@ -189,7 +192,7 @@ let mmdN = 0;
 const mmdCache = new Map();
 /* each drawn diagram keeps its source, so a theme change can redraw it in place */
 const mmdSrc = new WeakMap();
-function rethemeMermaid() {
+export function rethemeMermaid() {
   let n = 0;
   for (const d of main.querySelectorAll('.mmd')) {
     const src = mmdSrc.get(d);
@@ -335,7 +338,7 @@ async function renderMermaid(el) {
     if (sv) fitBox(sv);
   }
 }
-function splitLines(html) {
+export function splitLines(html) {
   const out = [],
     st = [],
     re = /<(\/?)span([^>]*)>/g;

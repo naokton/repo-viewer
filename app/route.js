@@ -1,7 +1,14 @@
 // Repo Viewer: Routing: the address decides what is shown.
+import { $, body, cleanFull, copy, esc, main, toast } from './core.js';
+import { NAV, R, RD, REPOS, cur, dH, fH, navSaveY, navTarget, parseHash, rH, setView } from './state.js';
+import { importGitHub, openAdd, openRepo, openSettings, removeRepo, showLibrary } from './repos.js';
+import { renderTree, showDir } from './views.js';
+import { clearOL, closePop } from './code.js';
+import { showFile } from './file.js';
+import { diagText } from './diag.js';
 /* o: what to do once a file is shown: { line: highlight and scroll to it, y: restore this scroll position,
    push: false when moving through Back/Forward, which must not add a history entry } */
-function route(o = {}) {
+export function route(o = {}) {
   navSaveY();
   closePop();
   body.classList.remove('nav');
@@ -90,3 +97,68 @@ $('#tb').addEventListener('click', () => {
   } else body.classList.toggle('nav');
 });
 $('#scrim').addEventListener('click', () => body.classList.remove('nav'));
+/* after importing, show the repository, keeping the address if it already points into it */
+export const enter = m => {
+  if (parseHash(location.hash.slice(1))?.r !== m) history.replaceState(null, '', rH(m));
+  route();
+};
+/* back to the library, optionally with a message */
+export function toLib(msg) {
+  history.replaceState(null, '', '#lib');
+  route();
+  if (msg) showLibrary(msg);
+}
+export const libView = () => {
+  clearOL();
+  setView(null, null);
+  body.classList.add('lib', 'prose');
+  setCrumbs(null);
+  $('#tb').disabled = $('#sb').disabled = true;
+};
+export function setCrumbs(path, isFile) {
+  const w = $('#where');
+  $('#rname').href = R ? rH(R) : '#lib';
+  $('#rname').textContent = R ? R.name.split('/').pop() : 'Repo Viewer';
+  $('#rname').title = R ? R.name : '';
+  if (path == null) {
+    w.innerHTML = '';
+    navPaint();
+    return;
+  }
+  const ps = path ? path.split('/') : [];
+  w.innerHTML = ps
+    .map(
+      (x, k) =>
+        '<span class="sep">/</span>' +
+        (k === ps.length - 1
+          ? `<span class="cur">${esc(x)}${isFile ? '' : '/'}</span>`
+          : `<a href="${dH(ps.slice(0, k + 1).join('/'))}">${esc(x)}</a>`),
+    )
+    .join('');
+  w.scrollLeft = w.scrollWidth;
+  navPaint();
+}
+export function navPaint() {
+  const ok = d => {
+    const j = navTarget(d);
+    return !!R && j >= 0 && j < NAV.s.length && RD.byPath.has(NAV.s[j].p);
+  };
+  $('#nb').disabled = !ok(-1);
+  $('#nf').disabled = !ok(1);
+}
+export function navGo(d) {
+  const j = navTarget(d),
+    e = NAV.s[j],
+    f = e && RD.byPath.get(e.p);
+  if (!f || $(d < 0 ? '#nb' : '#nf').disabled) return;
+  navSaveY();
+  closePop();
+  NAV.i = j;
+  if (cur === f) {
+    scrollTo(0, e.y || 0);
+    navPaint();
+    return;
+  }
+  history.replaceState(null, '', fH(f));
+  route({ y: e.y ?? null, push: false });
+}

@@ -80,10 +80,13 @@ async function mockApis(page) {
   );
 }
 
-// every script and stylesheet the page loads must be in the service worker's offline list
+// every script and stylesheet the page loads, and every app module, must be in the service worker's offline list
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8'),
   SW = read('sw.js');
-for (const [, src] of read('index.html').matchAll(/<(?:script src|link rel="stylesheet" href)="([^"]+)"/g))
+for (const src of [
+  ...[...read('index.html').matchAll(/<(?:script[^>]* src|link rel="stylesheet" href)="([^"]+)"/g)].map(m => m[1]),
+  ...fs.readdirSync(path.join(ROOT, 'app')).map(f => 'app/' + f),
+])
   if (!/^https?:/.test(src)) assert(SW.includes(`'${src}'`), `${src} is missing from SHELL in sw.js`);
 
 (async () => {
@@ -244,7 +247,10 @@ for (const [, src] of read('index.html').matchAll(/<(?:script src|link rel="styl
     await go('#lib');
     await page.click('#setbtn');
     assert.deepStrictEqual(
-      await page.evaluate(() => [$('#skey').getAttribute('value'), $('#skey').value]),
+      await page.evaluate(() => {
+        const k = document.querySelector('#skey');
+        return [k.getAttribute('value'), k.value];
+      }),
       [null, 'sk-ant-test'],
       'saved key must be a property, not a value attribute',
     );
