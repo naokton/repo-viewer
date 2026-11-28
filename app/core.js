@@ -262,7 +262,10 @@ function parseHash(h) {
     n = 0;
   for (const x of REPOS) {
     const k = rKey(x).toLowerCase();
-    if (k.length > n && (lo === k || lo.startsWith(k + '/'))) (r = x), (n = k.length);
+    if (k.length > n && (lo === k || lo.startsWith(k + '/'))) {
+      r = x;
+      n = k.length;
+    }
   }
   return r ? { r, p: s.slice(n + 1).replace(/\/+$/, '') } : { src: m[1], s };
 }
