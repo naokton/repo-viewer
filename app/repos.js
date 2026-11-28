@@ -327,6 +327,7 @@ function confirmDel(id) {
   return false;
 }
 
+const BAD_FULL = 'Enter it as owner/repo or a GitHub URL.';
 const addFormHtml = msg => {
   const last = LS.get('gv-own', { full: '', br: '' });
   return `
@@ -360,7 +361,7 @@ function bindAddForm() {
   $('#ghopen').addEventListener('click', () => {
     const f = cleanFull(own.value);
     if (!f) {
-      $('#impst').textContent = 'Enter it as owner/repo or a GitHub URL.';
+      $('#impst').textContent = BAD_FULL;
       return;
     }
     importGitHub(f, br.value.trim(), addTarget);
@@ -397,7 +398,7 @@ function openAdd(r = null) {
     const v = $('#own').value.trim(),
       f = cleanFull(v);
     if (v && !f) {
-      $('#impst').textContent = 'Enter it as owner/repo or a GitHub URL.';
+      $('#impst').textContent = BAD_FULL;
       return;
     }
     r.full = f;

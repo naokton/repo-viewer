@@ -42,7 +42,7 @@ async function paintBuild() {
           }),
         ),
       );
-      if (!/^\s*<!DOCTYPE html/i.test(new TextDecoder().decode(parts[0].slice(0, 64)))) throw Error('not the page');
+      if (!/^\s*<!DOCTYPE html/i.test(UTF8.decode(parts[0].slice(0, 64)))) throw Error('not the page');
       const all = await new Blob(parts).arrayBuffer();
       BUILDID = [...new Uint8Array(await crypto.subtle.digest('SHA-256', all))]
         .slice(0, 3)
@@ -73,6 +73,7 @@ const THEMES = ['auto', 'light', 'dark'],
   TNAME = { auto: 'Auto', light: 'Light', dark: 'Dark' },
   TICON = { auto: '#i-auto', light: '#i-sun', dark: '#i-moon' };
 const curTheme = () => (THEMES.includes(prefs.theme) ? prefs.theme : 'auto');
+const nextTheme = () => THEMES[(THEMES.indexOf(curTheme()) + 1) % THEMES.length];
 function applyTheme() {
   const t = curTheme();
   if (t === 'auto') delete root.dataset.userTheme;
@@ -82,7 +83,7 @@ function paintTheme() {
   const b = document.getElementById('th');
   if (!b) return;
   const t = curTheme(),
-    nx = THEMES[(THEMES.indexOf(t) + 1) % 3];
+    nx = nextTheme();
   b.querySelector('use').setAttribute('href', TICON[t]);
   const lbl = `Theme: ${TNAME[t]}${t === 'auto' ? ' (' + effTheme() + ')' : ''} — tap for ${TNAME[nx]}`;
   b.title = lbl;
@@ -198,6 +199,8 @@ const MIME = {
   ico: 'image/x-icon',
 };
 const UTF8 = new TextDecoder('utf-8');
+/* let the browser paint and handle input during a long loop */
+const tick = () => new Promise(r => setTimeout(r));
 /* a file's text, or null when its first 8000 bytes hold a NUL (binary) */
 const textOf = b => (b.subarray(0, 8000).includes(0) ? null : UTF8.decode(b));
 /* front matter between "---" lines: [whole block, rest, inner text] */
@@ -406,7 +409,7 @@ function zipSha(u) {
   for (let i = u.length - 22; i >= Math.max(0, u.length - 65600); i--)
     if (u[i] === 80 && u[i + 1] === 75 && u[i + 2] === 5 && u[i + 3] === 6) {
       const n = u[i + 20] | (u[i + 21] << 8),
-        c = new TextDecoder().decode(u.subarray(i + 22, i + 22 + n)).trim();
+        c = UTF8.decode(u.subarray(i + 22, i + 22 + n)).trim();
       return /^[0-9a-f]{40}$/.test(c) ? c : '';
     }
   return '';

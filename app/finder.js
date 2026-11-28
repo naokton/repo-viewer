@@ -33,8 +33,8 @@ function setMode(m) {
   q.focus();
   search();
 }
-const item = (f, extra = '') =>
-  `<li><a href="${fH(f)}"${extra}><b>${esc(f.name)}</b><small>${esc(parent(f.path) || '/')}</small>`;
+const item = (f, extra = '', inner = '') =>
+  `<li><a href="${fH(f)}"${extra}><b>${esc(f.name)}</b><small>${esc(parent(f.path) || '/')}</small>${inner}</a></li>`;
 function paint(html) {
   res.innerHTML = html;
   sel = 0;
@@ -49,7 +49,7 @@ function nameSearch() {
   if (!t.length) {
     const rec = recent();
     stat.textContent = rec.length ? 'recent' : '';
-    paint(rec.map(f => item(f) + '</a></li>').join(''));
+    paint(rec.map(f => item(f)).join(''));
     return;
   }
   const out = [];
@@ -69,7 +69,7 @@ function nameSearch() {
   paint(
     out
       .slice(0, 100)
-      .map(([, f]) => item(f) + '</a></li>')
+      .map(([, f]) => item(f))
       .join(''),
   );
 }
@@ -108,7 +108,7 @@ async function textSearch() {
   for (let k = 0; k < tf.length && hits.length < 300; k++) {
     const f = tf[k];
     if (k % 400 === 399) {
-      await new Promise(r => setTimeout(r));
+      await tick();
       if (g !== gen) return;
     }
     if (wre ? !f.text.includes(needle) : !ire.test(f.text)) continue;
@@ -126,9 +126,10 @@ async function textSearch() {
         const a = Math.max(0, k - 50),
           seg = line.slice(a, k + lo.length + 90),
           j = k - a;
-        return (
-          item(f, ` data-line="${ln}"`) +
-          `<code>${ln}: ${esc(seg.slice(0, j).trimStart())}<mark>${esc(seg.slice(j, j + lo.length))}</mark>${esc(seg.slice(j + lo.length))}</code></a></li>`
+        return item(
+          f,
+          ` data-line="${ln}"`,
+          `<code>${ln}: ${esc(seg.slice(0, j).trimStart())}<mark>${esc(seg.slice(j, j + lo.length))}</mark>${esc(seg.slice(j + lo.length))}</code>`,
         );
       })
       .join(''),
@@ -176,7 +177,7 @@ q.addEventListener('keydown', e => {
 });
 $('#th').addEventListener('click', () => {
   const before = effTheme();
-  prefs.theme = THEMES[(THEMES.indexOf(curTheme()) + 1) % 3];
+  prefs.theme = nextTheme();
   savePrefs();
   applyTheme();
   paintTheme();
@@ -196,7 +197,6 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
   paintTheme();
   if (curTheme() === 'auto') redrawMmd();
 });
-const closeOLSheet = () => ($('#olsheet').hidden = true);
 /* overlays close from their × button or a tap on the backdrop around them */
 for (const [id, x, close] of [
   ['olsheet', 'olsx', closeOLSheet],

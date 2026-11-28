@@ -41,14 +41,7 @@ async function claudeStream(prompt, o = {}) {
   if (!r.ok) {
     const t = await r.text();
     throw {
-      code:
-        r.status === 401 || r.status === 403
-          ? 'bad_key'
-          : r.status === 429
-            ? 'rate_limited'
-            : r.status === 529
-              ? 'overloaded'
-              : 'upstream_error',
+      code: { 401: 'bad_key', 403: 'bad_key', 429: 'rate_limited', 529: 'overloaded' }[r.status] || 'upstream_error',
       message: apiMsg(t) || 'HTTP ' + r.status,
     };
   }
