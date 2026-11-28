@@ -1,7 +1,7 @@
 // Repo Viewer: File view: source, Markdown preview, translation, image.
 import { $, applyFs, body, copy, esc, fmt, main, parent, prefs, savePrefs } from './core.js';
-import { hasLang, highlight, isMd, langOf, loadLang } from './types.js';
-import { blobUrl, ghLink, navPush, setView } from './state.js';
+import { hasLang, highlight, isMd, langOf, loadLang, tooLarge } from './types.js';
+import { R, blobUrl, ghLink, navPush, setView } from './state.js';
 import { navPaint, setCrumbs } from './route.js';
 import { loadFile, needsLoad } from './repos.js';
 import { expandTo, pushRecent, renderMd, renderTree, splitLines } from './views.js';
@@ -36,7 +36,10 @@ export async function showFile(f, signal, o = {}) {
   $('#bpath').addEventListener('click', () => copy(f.path, 'Path copied'));
   body.classList.remove('prose');
   if (f.kind === 'b') {
-    bd.innerHTML = '<div class="card note">Binary file, not shown.</div>';
+    bd.innerHTML =
+      R.kind === 'gh' && tooLarge(f)
+        ? `<div class="card note">Too large to show here (${fmt(f.size)}). ${ghLink(f.path, 'Open on GitHub')}</div>`
+        : '<div class="card note">Binary file, not shown.</div>';
     return;
   }
   if (f.kind === 'i') {
