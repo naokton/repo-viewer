@@ -1,4 +1,5 @@
 // Repo Viewer: App-wide controls (toolbar, keys, overlays) and start-up.
+import { closeTop } from './layers.js';
 import {
   $,
   TNAME,
@@ -14,10 +15,9 @@ import {
   toast,
 } from './core.js';
 import { navGo, route } from './route.js';
-import { closeAdd } from './repos.js';
 import { rethemeMermaid } from './views.js';
-import { closeOLSheet, closePop, onCodeTap, pop } from './code.js';
-import { closeFinder, openFinder } from './finder.js';
+import { closePop, onCodeTap, pop } from './code.js';
+import { openFinder } from './finder.js';
 $('#th').addEventListener('click', () => {
   const before = effTheme();
   prefs.theme = nextTheme();
@@ -32,17 +32,6 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
   paintTheme();
   if (curTheme() === 'auto') rethemeMermaid();
 });
-/* overlays close from their × button or a tap on the backdrop around them */
-for (const [id, x, close] of [
-  ['olsheet', 'olsx', closeOLSheet],
-  ['addsheet', 'ax', closeAdd],
-  ['finder', 'fx', closeFinder],
-]) {
-  $('#' + x).addEventListener('click', close);
-  $('#' + id).addEventListener('click', e => {
-    if (e.target.id === id) close();
-  });
-}
 main.addEventListener('click', onCodeTap);
 document.addEventListener(
   'pointerdown',
@@ -65,14 +54,8 @@ $('#nb').addEventListener('click', () => navGo(-1));
 $('#nf').addEventListener('click', () => navGo(1));
 addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    /* close the topmost layer only */
-    if (!pop().hidden) closePop();
-    else if (!$('#olsheet').hidden) closeOLSheet();
-    else if (!$('#addsheet').hidden) closeAdd();
-    else {
-      closeFinder();
-      body.classList.remove('nav');
-    }
+    /* close the topmost overlay, or else the file tree drawer */
+    if (!closeTop()) body.classList.remove('nav');
     return;
   }
   if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;

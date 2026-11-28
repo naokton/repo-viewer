@@ -24,12 +24,12 @@
 </header>
 <div class="wrap"><aside id="side"><ul class="tree" id="tree"></ul></aside><div class="scrim" id="scrim"></div><main id="main"><p class="note">Loading…</p></main></div>
 <div class="ovl" id="finder" hidden><div class="fbox" role="dialog" aria-label="Search">
-  <div class="frow"><label for="q" id="ql">FIND</label><input id="q" placeholder="File name (space-separated words)" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="fx">Close</button></div>
+  <div class="frow"><label for="q" id="ql">FIND</label><input id="q" placeholder="File name (space-separated words)" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="fx" data-close>Close</button></div>
   <div class="tabs"><button data-m="name" aria-pressed="true">Name</button><button data-m="text" aria-pressed="false">Content</button><button id="fw" aria-pressed="false" title="Whole word, case-sensitive" hidden>Word</button><button id="fsc" aria-pressed="true" hidden></button><span id="fstat"></span></div>
   <ul id="res"></ul>
 </div></div>
-<div class="ovl" id="olsheet" hidden><div class="fbox" role="dialog" aria-label="Outline"><div class="frow"><label>OUTLINE <span id="olsn"></span></label><input id="olsq" placeholder="Filter" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="olsx">Close</button></div><ul id="olsl" class="oll"></ul></div></div>
-<div class="ovl" id="addsheet" hidden><div class="fbox sheet" role="dialog" aria-label="Add repository"><div class="frow"><label id="sk">ADD</label><span class="st" id="stt">Add a repository</span></div><div id="addbody" class="card"></div><div class="sfoot"><span class="hint" id="sfh"></span><span id="sfx"></span><button id="ax" class="btn">Close</button></div></div></div>
+<div class="ovl" id="olsheet" hidden><div class="fbox" role="dialog" aria-label="Outline"><div class="frow"><label>OUTLINE <span id="olsn"></span></label><input id="olsq" placeholder="Filter" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="olsx" data-close>Close</button></div><ul id="olsl" class="oll"></ul></div></div>
+<div class="ovl" id="addsheet" hidden><div class="fbox sheet" role="dialog" aria-label="Add repository"><div class="frow"><label id="sk">ADD</label><span class="st" id="stt">Add a repository</span></div><div id="addbody" class="card"></div><div class="sfoot"><span class="hint" id="sfh"></span><span id="sfx"></span><button id="ax" class="btn" data-close>Close</button></div></div></div>
 <input type="file" id="zf" class="vh" accept=".zip,application/zip,application/x-zip-compressed" tabindex="-1" aria-hidden="true">
 <div class="pop" id="defpop" role="dialog" aria-label="Symbol" hidden></div>
 <div class="toast" id="toast" hidden></div>

@@ -1,4 +1,5 @@
 // Repo Viewer: Repositories: ZIP and GitHub import, open, remove, add sheet, settings.
+import { closeLayer, openLayer } from './layers.js';
 import {
   $,
   IDB,
@@ -397,7 +398,10 @@ function sheet(kind, title, html) {
   $('#addbody').innerHTML = html;
   $('#sfh').textContent = '';
   $('#sfx').innerHTML = '';
-  $('#addsheet').hidden = false;
+  openLayer($('#addsheet'), () => {
+    $('#addbody').innerHTML = '';
+    addTarget = null;
+  });
 }
 export function openAdd(r = null) {
   addTarget = r ? r.id : null;
@@ -409,7 +413,7 @@ export function openAdd(r = null) {
   sheet(r ? 'UPDATE' : 'ADD', r ? 'Update ' + r.name : 'Add a repository', addFormHtml());
   bindAddForm();
   if (!r) {
-    setTimeout(() => $('#own')?.focus(), 30);
+    $('#own').focus();
     return;
   }
   $('#sfh').textContent = 'Save GitHub info only keeps the current files. Clear the repository field to unlink.';
@@ -457,13 +461,9 @@ export function openSettings(msg) {
     closeAdd();
     toast('Keys removed from this device');
   };
-  setTimeout(() => (SECRETS.get('anthropic') ? $('#gkey') : $('#skey')).focus(), 30);
+  (SECRETS.get('anthropic') ? $('#gkey') : $('#skey')).focus();
 }
-export const closeAdd = () => {
-  $('#addsheet').hidden = true;
-  $('#addbody').innerHTML = '';
-  addTarget = null;
-};
+export const closeAdd = () => closeLayer($('#addsheet'));
 export function showLibrary(msg) {
   libView();
   if (!R) $('#tree').innerHTML = '';
