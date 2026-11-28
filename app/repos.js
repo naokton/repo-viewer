@@ -21,7 +21,7 @@ import {
   zipSha,
 } from './core.js';
 import { kindOf } from './types.js';
-import { R, RD, REPOS, ensureDir, rH, saveRepos, setRepo, setRepos } from './state.js';
+import { R, RD, REPOS, ensureDir, pinnedBranch, rH, saveRepos, setRepo, setRepos } from './state.js';
 import { enter, libView, route, toLib } from './route.js';
 import { diagHtml, paintDiag } from './diag.js';
 /* ZIPs that could not be saved on the device: their only copy until the app is closed */
@@ -242,7 +242,11 @@ export async function importGitHub(full, branch, targetId) {
     const old =
       REPOS.find(r => r.id === targetId) ||
       REPOS.find(
-        r => r.full && r.full.toLowerCase() === g.full.toLowerCase() && (!branch || (r.branch || '') === g.branch),
+        r =>
+          r.full &&
+          r.full.toLowerCase() === g.full.toLowerCase() &&
+          /* no branch asked for: the entry that follows the default branch, not one kept on another branch */
+          (branch ? (r.branch || '') === g.branch : !pinnedBranch(r)),
       );
     const id = old ? old.id : g.full.toLowerCase() + (branch ? '#' + g.branch : '');
     if (old && old.kind === 'gh' && old.sha && old.sha !== g.sha) purgeFiles(old);
@@ -257,6 +261,7 @@ export async function importGitHub(full, branch, targetId) {
       kind: 'gh',
       full: g.full,
       branch: g.branch,
+      pinned: !!branch,
       priv: g.priv,
       sha: g.sha,
       name: g.full + (branch ? ' @' + g.branch : ''),
@@ -409,13 +414,15 @@ export function openAdd(r = null) {
   sheet(
     r ? 'UPDATE' : 'ADD',
     r ? 'Update ' + r.name : 'Add a repository',
-    addFormHtml('', { full: r?.full || '', br: r?.branch || '' }),
+    addFormHtml('', { full: r?.full || '', br: r ? (r.kind === 'gh' ? pinnedBranch(r) : r.branch || '') : '' }),
   );
   bindAddForm();
   if (!r) {
     $('#own').focus();
     return;
   }
+  /* a GitHub repository's files are downloaded through its link, so the link cannot change on its own */
+  if (r.kind === 'gh') return;
   $('#sfh').textContent = 'Save GitHub info only keeps the current files. Clear the repository field to unlink.';
   $('#sfx').innerHTML = '<button id="asave" class="btn">Save GitHub info only</button>';
   $('#asave').addEventListener('click', () => {

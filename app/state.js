@@ -72,6 +72,9 @@ export function parseHash(h) {
   return r ? { r, p: s.slice(n + 1).replace(/\/+$/, ''), line: +m[3] || 0 } : { src: m[1], s };
 }
 export const saveRepos = () => LS.set('gv-repos', REPOS);
+/* the branch a GitHub repository stays on, or '' when it follows the default branch. Entries saved before
+   "pinned" existed are pinned when their id names the branch ("owner/repo#branch") */
+export const pinnedBranch = r => (r.kind === 'gh' && (r.pinned ?? r.id.includes('#')) ? r.branch : '');
 export function navPush(p, line) {
   const t = NAV.s[NAV.i];
   if (t && t.p === p && t.line === line) return;
