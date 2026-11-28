@@ -1,176 +1,169 @@
-// Repo Viewer: Outline extraction.
-import { extOf, isMd, splitFm } from './core.js';
-/* ---------- outline (light regex based) ---------- */
-const OL_RX = {
-  js: [
-    [/^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/, 'class'],
-    [/^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/, 'fn'],
-    [
-      /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*(?::[^=]+)?=>|[A-Za-z_$][\w$]*\s*=>)/,
-      'fn',
+// Repo Viewer: Language families (outline rules, comments, symbols) and outline extraction.
+import { isMd } from './types.js';
+import { NAMED } from './types.js';
+import { extOf, splitFm } from './core.js';
+/* one entry per language family:
+   ext: its extensions; rules: [regex, kind] tried in order on each line, capturing the name (kind '': the regex
+   captures the kind first, then the name); comment: lines skipped (default: //, /*, * and # comments, null: none);
+   word: characters of a symbol, for go to definition (default: letters, digits, _ and $; digits: a symbol may start
+   with one); defs: false when its entries (keys, sections, CSS rules) are not definitions to jump to */
+export const FAMILIES = {
+  js: {
+    ext: 'js jsx mjs cjs ts tsx mts cts vue svelte',
+    rules: [
+      [/^\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)/, 'class'],
+      [/^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)/, 'fn'],
+      [
+        /^\s*(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:async\s+)?(?:function\b|\([^)]*\)\s*(?::[^=]+)?=>|[A-Za-z_$][\w$]*\s*=>)/,
+        'fn',
+      ],
+      [/^\s*(?:export\s+)?(?:declare\s+)?(?:interface|type|enum)\s+([A-Za-z_$][\w$]*)/, 'type'],
+      [
+        /^\s+(?:(?:public|private|protected|static|readonly|async|override|get|set)\s+)*(?!(?:if|for|while|switch|catch|return|function|else)\b)([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\([^)]*\)\s*(?::\s*[^{=;]+)?\{\s*$/,
+        'method',
+      ],
     ],
-    [/^\s*(?:export\s+)?(?:declare\s+)?(?:interface|type|enum)\s+([A-Za-z_$][\w$]*)/, 'type'],
-    [
-      /^\s+(?:(?:public|private|protected|static|readonly|async|override|get|set)\s+)*(?!(?:if|for|while|switch|catch|return|function|else)\b)([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\([^)]*\)\s*(?::\s*[^{=;]+)?\{\s*$/,
-      'method',
+  },
+  py: {
+    ext: 'py',
+    rules: [
+      [/^\s*class\s+(\w+)/, 'class'],
+      [/^\s*(?:async\s+)?def\s+(\w+)/, 'def'],
     ],
-  ],
-  py: [
-    [/^\s*class\s+(\w+)/, 'class'],
-    [/^\s*(?:async\s+)?def\s+(\w+)/, 'def'],
-  ],
-  go: [
-    [/^func\s+(?:\([^)]*\)\s*)?(\w+)/, 'func'],
-    [/^type\s+(\w+)\s+(?:struct|interface)/, 'type'],
-  ],
-  rs: [
-    [/^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+"[^"]*"\s+)?fn\s+(\w+)/, 'fn'],
-    [/^\s*(?:pub(?:\([^)]*\))?\s+)?(?:struct|enum|trait|union|mod)\s+(\w+)/, 'type'],
-    [/^\s*impl\b(?:<[^>]*>)?\s+([^{]+?)\s*\{/, 'impl'],
-  ],
-  lisp: [
-    [
-      /^\s*\((def(?:un|macro|var|custom|const|group|face|subst|alias|advice|generic|method|class|struct|package|parameter|ine-[\w-]+)?|cl-def(?:un|macro|struct|generic|method|subst)|defn-?|defprotocol|defrecord|define(?:-[\w-]+)?|use-package|ert-deftest)\s+'?\(?([^\s()]+)/,
-      '',
+  },
+  go: {
+    ext: 'go',
+    rules: [
+      [/^func\s+(?:\([^)]*\)\s*)?(\w+)/, 'func'],
+      [/^type\s+(\w+)\s+(?:struct|interface)/, 'type'],
     ],
-  ],
-  rb: [
-    [/^\s*(?:class|module)\s+([\w:]+)/, 'class'],
-    [/^\s*def\s+(?:self\.)?([\w?!=]+)/, 'def'],
-  ],
-  jvm: [
-    [
-      /^\s*(?:(?:public|private|protected|internal|abstract|final|static|sealed|open|data|partial|export|fileprivate)\s+)*(?:class|interface|enum|struct|object|record|trait|protocol|extension)\s+(\w+)/,
-      'class',
+  },
+  rs: {
+    ext: 'rs',
+    rules: [
+      [/^\s*(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+"[^"]*"\s+)?fn\s+(\w+)/, 'fn'],
+      [/^\s*(?:pub(?:\([^)]*\))?\s+)?(?:struct|enum|trait|union|mod)\s+(\w+)/, 'type'],
+      [/^\s*impl\b(?:<[^>]*>)?\s+([^{]+?)\s*\{/, 'impl'],
     ],
-    [
-      /^\s*(?:(?:public|private|protected|internal|override|static|final|suspend|inline|open|async|fileprivate|mutating)\s+)*(?:fun|func|def)\s+(?:<[^>]*>\s*)?(?:[\w.]+\.)?(\w+)/,
-      'fn',
+  },
+  lisp: {
+    ext: 'el lisp lsp cl clj cljs cljc scm rkt ss',
+    comment: /^\s*;/,
+    /* symbols such as 1+ or with-foo* */
+    word: /[^\s()'"`,;\[\]{}#]/,
+    digits: true,
+    rules: [
+      [
+        /^\s*\((def(?:un|macro|var|custom|const|group|face|subst|alias|advice|generic|method|class|struct|package|parameter|ine-[\w-]+)?|cl-def(?:un|macro|struct|generic|method|subst)|defn-?|defprotocol|defrecord|define(?:-[\w-]+)?|use-package|ert-deftest)\s+'?\(?([^\s()]+)/,
+        '',
+      ],
     ],
-    [
-      /^\s+(?:(?:public|private|protected|internal|static|final|abstract|synchronized|override|async|virtual)\s+)+[\w<>\[\],.?]+\s+(\w+)\s*\([^;]*$/,
-      'method',
+  },
+  rb: {
+    ext: 'rb',
+    rules: [
+      [/^\s*(?:class|module)\s+([\w:]+)/, 'class'],
+      [/^\s*def\s+(?:self\.)?([\w?!=]+)/, 'def'],
     ],
-  ],
-  c: [
-    [/^(?:typedef\s+)?(?:struct|class|enum|union|namespace)\s+(\w+)[^;]*$/, 'type'],
-    [
-      /^(?!(?:if|for|while|switch|return|else|typedef|static_assert)\b)[A-Za-z_][\w\s\*&:<>,~]*?\b([A-Za-z_~][\w:~]*)\s*\([^;]*$/,
-      'fn',
+  },
+  jvm: {
+    ext: 'java kt kts scala cs swift dart groovy gradle',
+    rules: [
+      [
+        /^\s*(?:(?:public|private|protected|internal|abstract|final|static|sealed|open|data|partial|export|fileprivate)\s+)*(?:class|interface|enum|struct|object|record|trait|protocol|extension)\s+(\w+)/,
+        'class',
+      ],
+      [
+        /^\s*(?:(?:public|private|protected|internal|override|static|final|suspend|inline|open|async|fileprivate|mutating)\s+)*(?:fun|func|def)\s+(?:<[^>]*>\s*)?(?:[\w.]+\.)?(\w+)/,
+        'fn',
+      ],
+      [
+        /^\s+(?:(?:public|private|protected|internal|static|final|abstract|synchronized|override|async|virtual)\s+)+[\w<>\[\],.?]+\s+(\w+)\s*\([^;]*$/,
+        'method',
+      ],
     ],
-    [/^#define\s+(\w+)/, 'macro'],
-  ],
-  sh: [
-    [/^\s*function\s+([A-Za-z_][\w-]*)/, 'fn'],
-    [/^\s*([A-Za-z_][\w-]*)\s*\(\)\s*\{?/, 'fn'],
-  ],
-  make: [[/^([A-Za-z0-9_.\/%-]+)\s*:(?!=)/, 'target']],
-  yaml: [[/^([A-Za-z_][\w.-]*)\s*:/, 'key']],
-  toml: [[/^\s*\[\[?([^\]]+)\]\]?/, 'section']],
-  css: [
-    [/^(@media[^{]*?|@supports[^{]*?|@layer[^{]*?)\s*\{/, '@'],
-    [/^([^\s@{}][^{]*?)\s*\{\s*$/, 'rule'],
-  ],
-  lua: [[/^\s*(?:local\s+)?function\s+([\w.:]+)/, 'fn']],
-  php: [
-    [/^\s*(?:abstract\s+|final\s+)?(?:class|interface|trait)\s+(\w+)/, 'class'],
-    [/^\s*(?:(?:public|private|protected|static|abstract|final)\s+)*function\s+(\w+)/, 'fn'],
-  ],
-  ex: [
-    [/^\s*defmodule\s+([\w.]+)/, 'module'],
-    [/^\s*defp?\s+(\w+[?!]?)/, 'def'],
-  ],
-  hs: [
-    [/^(?:data|newtype|type|class|instance)\s+(\w+)/, 'type'],
-    [/^([a-z_][\w']*)\s*::/, 'fn'],
-  ],
+  },
+  c: {
+    ext: 'c h cc cpp cxx hpp hh m mm',
+    comment: /^\s*(\/\/|\/\*|\*)/,
+    rules: [
+      [/^(?:typedef\s+)?(?:struct|class|enum|union|namespace)\s+(\w+)[^;]*$/, 'type'],
+      [
+        /^(?!(?:if|for|while|switch|return|else|typedef|static_assert)\b)[A-Za-z_][\w\s\*&:<>,~]*?\b([A-Za-z_~][\w:~]*)\s*\([^;]*$/,
+        'fn',
+      ],
+      [/^#define\s+(\w+)/, 'macro'],
+    ],
+  },
+  sh: {
+    ext: 'sh bash zsh',
+    word: /[\w$-]/,
+    rules: [
+      [/^\s*function\s+([A-Za-z_][\w-]*)/, 'fn'],
+      [/^\s*([A-Za-z_][\w-]*)\s*\(\)\s*\{?/, 'fn'],
+    ],
+  },
+  make: {
+    ext: 'mk',
+    comment: null,
+    word: /[\w$-]/,
+    rules: [[/^([A-Za-z0-9_.\/%-]+)\s*:(?!=)/, 'target']],
+  },
+  yaml: {
+    ext: 'yml yaml',
+    defs: false,
+    comment: null,
+    rules: [[/^([A-Za-z_][\w.-]*)\s*:/, 'key']],
+  },
+  toml: {
+    ext: 'toml ini',
+    defs: false,
+    comment: null,
+    rules: [[/^\s*\[\[?([^\]]+)\]\]?/, 'section']],
+  },
+  css: {
+    ext: 'css scss less',
+    defs: false,
+    /* not "#" or "* ", which start ID-selector and universal-selector rules */
+    comment: /^\s*(\/\/|\/\*)/,
+    word: /[\w$-]/,
+    rules: [
+      [/^(@media[^{]*?|@supports[^{]*?|@layer[^{]*?)\s*\{/, '@'],
+      [/^([^\s@{}][^{]*?)\s*\{\s*$/, 'rule'],
+    ],
+  },
+  lua: {
+    ext: 'lua',
+    rules: [[/^\s*(?:local\s+)?function\s+([\w.:]+)/, 'fn']],
+  },
+  php: {
+    ext: 'php',
+    rules: [
+      [/^\s*(?:abstract\s+|final\s+)?(?:class|interface|trait)\s+(\w+)/, 'class'],
+      [/^\s*(?:(?:public|private|protected|static|abstract|final)\s+)*function\s+(\w+)/, 'fn'],
+    ],
+  },
+  ex: {
+    ext: 'ex exs',
+    rules: [
+      [/^\s*defmodule\s+([\w.]+)/, 'module'],
+      [/^\s*defp?\s+(\w+[?!]?)/, 'def'],
+    ],
+  },
+  hs: {
+    ext: 'hs',
+    rules: [
+      [/^(?:data|newtype|type|class|instance)\s+(\w+)/, 'type'],
+      [/^([a-z_][\w']*)\s*::/, 'fn'],
+    ],
+  },
 };
-/* lines skipped as comments, per family; null: none are skipped (no outline rule there can match one) */
-const OL_CMT_DEFAULT = /^\s*(\/\/|\/\*|\*\s|\*$|#(?!define))/;
-const OL_CMT = {
-  lisp: /^\s*;/,
-  c: /^\s*(\/\/|\/\*|\*)/,
-  /* not "#" or "* ", which start ID-selector and universal-selector rules */
-  css: /^\s*(\/\/|\/\*)/,
-  make: null,
-  toml: null,
-  yaml: null,
-};
-export const OL_EXT = {
-  js: 'js',
-  jsx: 'js',
-  mjs: 'js',
-  cjs: 'js',
-  ts: 'js',
-  tsx: 'js',
-  mts: 'js',
-  cts: 'js',
-  vue: 'js',
-  svelte: 'js',
-  py: 'py',
-  go: 'go',
-  rs: 'rs',
-  el: 'lisp',
-  lisp: 'lisp',
-  lsp: 'lisp',
-  cl: 'lisp',
-  clj: 'lisp',
-  cljs: 'lisp',
-  cljc: 'lisp',
-  scm: 'lisp',
-  rkt: 'lisp',
-  ss: 'lisp',
-  rb: 'rb',
-  java: 'jvm',
-  kt: 'jvm',
-  kts: 'jvm',
-  scala: 'jvm',
-  cs: 'jvm',
-  swift: 'jvm',
-  dart: 'jvm',
-  groovy: 'jvm',
-  gradle: 'jvm',
-  c: 'c',
-  h: 'c',
-  cc: 'c',
-  cpp: 'c',
-  cxx: 'c',
-  hpp: 'c',
-  hh: 'c',
-  m: 'c',
-  mm: 'c',
-  sh: 'sh',
-  bash: 'sh',
-  zsh: 'sh',
-  yml: 'yaml',
-  yaml: 'yaml',
-  toml: 'toml',
-  ini: 'toml',
-  css: 'css',
-  scss: 'css',
-  less: 'css',
-  lua: 'lua',
-  php: 'php',
-  ex: 'ex',
-  exs: 'ex',
-  hs: 'hs',
-};
-/* file names that give their language without an extension: [highlight.js language, outline family] */
-export const NAMED = {
-  makefile: ['makefile', 'make'],
-  gnumakefile: ['makefile', 'make'],
-  '.emacs': ['lisp', 'lisp'],
-  _emacs: ['lisp', 'lisp'],
-  cask: ['lisp', 'lisp'],
-  dockerfile: ['dockerfile'],
-  'cmakelists.txt': ['cmake'],
-  '.vimrc': ['vim'],
-  _vimrc: ['vim'],
-};
+const COMMENT = /^\s*(\/\/|\/\*|\*\s|\*$|#(?!define))/;
+const FAMILY_EXT = Object.create(null);
+for (const [fam, d] of Object.entries(FAMILIES)) for (const e of d.ext.split(' ')) FAMILY_EXT[e] = fam;
 export function olFamily(name) {
-  const l = name.toLowerCase(),
-    e = extOf(l);
-  return NAMED[l]?.[1] || (e === 'mk' ? 'make' : OL_EXT[e]) || null;
+  const l = name.toLowerCase();
+  return NAMED[l]?.[1] || FAMILY_EXT[extOf(l)] || null;
 }
 function mdHeads(text) {
   const out = [],
@@ -214,15 +207,14 @@ export function buildOutline(f) {
   let items = [];
   if (isMd(f.path)) items = mdHeads(f.text);
   else {
-    const fam = olFamily(f.name),
-      rx = fam && OL_RX[fam];
-    if (rx) {
-      const cmt = fam in OL_CMT ? OL_CMT[fam] : OL_CMT_DEFAULT;
+    const d = FAMILIES[olFamily(f.name)];
+    if (d) {
+      const cmt = d.comment === undefined ? COMMENT : d.comment;
       const ls = f.text.split('\n');
       for (let i = 0; i < ls.length && items.length < 3000; i++) {
         const l = ls[i];
         if (!l.trim() || cmt?.test(l)) continue;
-        for (const [re, kind] of rx) {
+        for (const [re, kind] of d.rules) {
           const m = l.match(re);
           if (m) {
             const name = (m[2] && kind === '' ? m[2] : m[1]).trim(),

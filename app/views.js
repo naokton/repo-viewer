@@ -1,9 +1,11 @@
 // Repo Viewer: Library, file tree, folder view, Markdown and Mermaid.
-import { $, LS, body, decUri, esc, fmt, ic, icon, loadScript, main, parent, resolve, splitFm } from './core.js';
+import { icon, loadLang } from './types.js';
+import { hlLang } from './types.js';
+import { $, LS, body, decUri, esc, fmt, ic, loadScript, main, parent, resolve, splitFm } from './core.js';
 import { R, RD, blobUrl, cur, curDir, dH, fH, gh, ghLink, setView } from './state.js';
 import { setCrumbs } from './route.js';
 import { loadFile, needsLoad } from './repos.js';
-import { XLANG, loadLang } from './code.js';
+
 export function renderTree() {
   const sub = d =>
     d.dirs
@@ -173,7 +175,7 @@ export function renderMd(el, text, path) {
       if (c.closest('.fm')) return;
       const lang = ((c.className.match(/language-(\S+)/) || [])[1] || '').toLowerCase();
       if (!lang || lang === 'mermaid') return;
-      const g = hljs.getLanguage(lang) ? lang : XLANG[lang];
+      const g = hlLang(lang);
       if (!g) return;
       const hl = () => {
         if (!c.isConnected) return;

@@ -1,10 +1,11 @@
 // Repo Viewer: Search: file names and contents.
+import { FAMILIES } from './outline.js';
 import { $, body, esc, extOf, parent, tick } from './core.js';
 import { R, RD, cur, fH } from './state.js';
 import { route } from './route.js';
 import { ensureTexts } from './repos.js';
 import { recent } from './views.js';
-import { OL_EXT, olFamily } from './outline.js';
+import { olFamily } from './outline.js';
 let mode = 'name',
   sel = 0,
   gen = 0,
@@ -184,8 +185,8 @@ function scopeFor(f) {
   const fam = olFamily(f.name),
     e = extOf(f.name);
   if (fam) {
-    const ex = Object.keys(OL_EXT).filter(k => OL_EXT[k] === fam);
-    return { label: e ? (ex.length > 1 ? `.${e} + related` : '.' + e) : f.name, test: g => olFamily(g.name) === fam };
+    const related = FAMILIES[fam].ext.includes(' ');
+    return { label: e ? (related ? `.${e} + related` : '.' + e) : f.name, test: g => olFamily(g.name) === fam };
   }
   return e ? { label: '.' + e, test: g => extOf(g.name) === e } : { label: f.name, test: g => g.name === f.name };
 }
