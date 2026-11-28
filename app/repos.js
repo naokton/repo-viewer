@@ -79,13 +79,16 @@ async function importZip(file) {
       at: Date.now(),
       n: keys.filter(k => !k.endsWith('/')).length,
     };
-    memPut(id, buf);
     try {
       await IDB.put(id, buf);
       if (!(await IDB.has(id))) throw Error('not written');
+      mem.delete(id);
     } catch (e) {
       meta.volatile = 1;
       meta.saveErr = (e && (e.name && e.name !== 'Error' ? e.name : e.message)) || 'unknown error';
+      mem.set(id, buf);
+      /* an Update that could not be saved must not leave the previous ZIP to reappear after a reload */
+      IDB.del(id).catch(() => {});
     }
     addRepo(meta, files);
     toast(
@@ -216,6 +219,7 @@ async function importGitHub(full, branch, targetId) {
     const id = old ? old.id : g.full.toLowerCase() + (branch ? '#' + g.branch : '');
     if (old && old.kind === 'gh' && old.sha && old.sha !== g.sha) purgeFiles(old);
     if (old && old.kind !== 'gh') {
+      mem.delete(old.id);
       try {
         await IDB.del(old.id);
       } catch (e) {}
@@ -290,13 +294,13 @@ async function openRepo(id) {
     delete meta.missing;
     saveRepos();
   }
-  memPut(id, buf);
   build(meta, fflate.unzipSync(buf));
   route();
 }
 async function removeRepo(id) {
   if (!confirmDel(id)) return;
   const rr = REPOS.find(r => r.id === id);
+  mem.delete(id);
   try {
     await IDB.del(id);
   } catch (e) {}

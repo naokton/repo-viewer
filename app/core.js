@@ -182,16 +182,11 @@ const repoData = () => ({
   index: null,
 });
 let RD = repoData();
-const memPut = (id, buf) => {
-  mem.delete(id);
-  mem.set(id, buf);
-  while (mem.size > 3) mem.delete(mem.keys().next().value);
-};
 let curDir = null,
   REPOS = LS.get('gv-repos', []),
   R = null,
   cur = null,
-  mem = new Map();
+  mem = new Map(); /* ZIPs that could not be saved on the device: their only copy until the app is closed */
 const MIME = {
   png: 'image/png',
   jpg: 'image/jpeg',
