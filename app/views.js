@@ -221,17 +221,20 @@ function themeColors() {
   p.remove();
   return c;
 }
+/* give a drawn diagram its natural width and a viewBox tight around the drawing; CSS fits it to the column
+   until it is tapped (.fit) */
 function fitBox(sv) {
+  const mw = parseFloat(sv.style.maxWidth);
+  sv.style.removeProperty('max-width');
+  sv.removeAttribute('height');
+  if (mw) sv.setAttribute('width', mw);
   try {
     const b = sv.getBBox();
     if (!b || b.width < 1 || b.height < 1) return;
     const p = 8,
       vb = [b.x - p, b.y - p, b.width + 2 * p, b.height + 2 * p].map(v => Math.round(v * 10) / 10);
     sv.setAttribute('viewBox', vb.join(' '));
-    sv.removeAttribute('height');
     sv.setAttribute('width', vb[2]);
-    sv.style.width = vb[2] + 'px';
-    sv.style.maxWidth = 'none';
   } catch (e) {}
 }
 async function renderMermaid(el) {
@@ -325,13 +328,6 @@ async function renderMermaid(el) {
     d.title = 'Tap to zoom';
     d.innerHTML = svg;
     const sv = d.querySelector('svg');
-    if (sv) {
-      const mw = parseFloat(sv.style.maxWidth);
-      if (mw) {
-        sv.style.width = mw + 'px';
-        sv.style.maxWidth = 'none';
-      }
-    }
     mmdSrc.set(d, src);
     d.addEventListener('click', () => d.classList.toggle('fit'));
     pre.replaceWith(d);

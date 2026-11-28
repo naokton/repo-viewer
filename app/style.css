@@ -951,7 +951,7 @@ body.prose main {
   }
 }
 .md .mmd.fit svg {
-  max-width: 100% !important;
+  max-width: 100%;
 }
 .md .mmd-err {
   font: 12px var(--mono);

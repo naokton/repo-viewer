@@ -104,20 +104,28 @@ for (const src of [
   let passed = 0;
   const hash = () => decodeURIComponent(new URL(page.url()).hash);
   const text = sel => page.textContent(sel).then(t => t.replace(/\s+/g, ' '));
-  // wait until the address and the page text match, then count the step
-  async function expect(name, want, contains) {
+  // run one named check and count it; a failure names the step, plus detail() when given
+  async function step(name, check, detail) {
     try {
-      await page.waitForFunction(
-        ([w, c]) =>
-          decodeURIComponent(location.hash) === w && (!c || document.querySelector('main').textContent.includes(c)),
-        [want, contains],
-        { timeout: 5000 },
-      );
+      await check();
       passed++;
     } catch (e) {
-      assert.fail(`${name}: address ${hash()} (wanted ${want}), page "${(await text('main')).slice(0, 80)}"`);
+      assert.fail(`${name}: ${detail ? await detail() : e.message.split('\n')[0]}`);
     }
   }
+  // wait until the address and the page text match
+  const expect = (name, want, contains) =>
+    step(
+      name,
+      () =>
+        page.waitForFunction(
+          ([w, c]) =>
+            decodeURIComponent(location.hash) === w && (!c || document.querySelector('main').textContent.includes(c)),
+          [want, contains],
+        ),
+      async () => `address ${hash()} (wanted ${want}), page "${(await text('main')).slice(0, 80)}"`,
+    );
+  const shows = (name, sel) => step(name, () => page.waitForSelector(sel));
   const go = async h => {
     await page.goto(BASE + h);
   };
@@ -143,8 +151,7 @@ for (const src of [
     await page.goBack();
     await expect('Back returns to the folder', '#zip/demo/src/my dir/', 'a b.js');
     await go('#zip/demo/README.md');
-    await page.waitForSelector('#nb:not([disabled])');
-    passed++; // the in-app Back button knows the file shown before
+    await shows('the in-app Back button knows the file shown before', '#nb:not([disabled])');
     await page.click('.md a[href$="a%20b.js"]');
     await expect('relative Markdown link', '#zip/demo/src/my dir/a b.js', 'function');
 
@@ -161,18 +168,20 @@ for (const src of [
     await page.click('#main a[href="#zip/demo/"]');
     await expect('Library link opens the repository', '#zip/demo/', '6 files');
     // buttons handled by the shared data-act listener
-    const sheet = async (name, want) => {
-      await page
-        .waitForFunction(
-          w =>
-            !document.querySelector('#addsheet').hidden && document.querySelector('#addsheet').textContent.includes(w),
-          want,
-          { timeout: 5000 },
-        )
-        .catch(() => assert.fail(`${name}: sheet with "${want}" did not open`));
-      await page.click('#ax');
-      passed++;
-    };
+    const sheet = (name, want) =>
+      step(
+        name,
+        async () => {
+          await page.waitForFunction(
+            w =>
+              !document.querySelector('#addsheet').hidden &&
+              document.querySelector('#addsheet').textContent.includes(w),
+            want,
+          );
+          await page.click('#ax');
+        },
+        () => `sheet with "${want}" did not open`,
+      );
     await page.click('#gedit');
     await sheet('Update… in a repository', 'Update demo');
     await go('#lib');
@@ -182,59 +191,55 @@ for (const src of [
     await sheet('Library Update button', 'Update other');
     await page.click('#diag summary');
     await page.click('#dpersist');
-    await page.waitForFunction(() => /persist\(\) →/.test(document.querySelector('#toast').textContent));
-    passed++;
+    await step('Request persistent storage reports the result', () =>
+      page.waitForFunction(() => /persist\(\) →/.test(document.querySelector('#toast').textContent)),
+    );
     await go('#zip/demo/');
     await expect('back in the repository', '#zip/demo/', '6 files');
 
     await page.click('#sb');
     await page.fill('#q', 'a b');
-    await page.waitForSelector('#res li a[href$="a%20b.js"]');
-    passed++;
+    await shows('file-name search', '#res li a[href$="a%20b.js"]');
     await page.click('#finder .tabs button[data-m="text"]');
     await page.fill('#q', 'foo');
-    await page.waitForSelector('#res li a[href$="a%20b.js:1"]'); // a content hit links to its line
-    passed++;
+    await shows('a content hit links to its line', '#res li a[href$="a%20b.js:1"]');
     await page.click('#res li a[href$=":1"]');
     await expect('content search result opens the file at its line', '#zip/demo/src/my dir/a b.js:1', 'function');
     await page.reload();
-    await page.waitForSelector('#body .lines .n.hl');
-    passed++; // the line in the address is highlighted after a reload
+    await shows('the line in the address is highlighted after a reload', '#body .lines .n.hl');
     await go('#zip/demo/README.md:3');
     await expect('a Markdown file with a line opens in Source view', '#zip/demo/README.md:3', 'See [the code]');
-    await page.waitForSelector('#body .lines .n.hl');
-    passed++;
+    await shows('… with that line highlighted', '#body .lines .n.hl');
 
     await go('#zip/demo/docs/diagram.md');
-    await page.waitForSelector('.md .mmd svg', { timeout: 15000 });
-    passed++; // Mermaid loads on demand
+    await step('Mermaid loads on demand', () => page.waitForSelector('.md .mmd svg', { timeout: 15000 }));
     await go('#zip/demo/docs/hostile.md');
     await page.waitForSelector('.md h1');
-    assert.deepStrictEqual(
-      await page.evaluate(() => {
-        const md = document.querySelector('.md');
-        return {
-          style: !!md.querySelector('style'),
-          form: !!md.querySelector('form'),
-          dataAct: !!md.querySelector('[data-act]'),
-          rawId: !!md.querySelector('#skey'),
-          prefixedId: !!md.querySelector('#user-content-skey'),
-          visible: getComputedStyle(document.body).display !== 'none',
-        };
-      }),
-      { style: false, form: false, dataAct: false, rawId: false, prefixedId: true, visible: true },
-      'hostile Markdown was not neutralised',
+    await step('hostile Markdown is neutralised', async () =>
+      assert.deepStrictEqual(
+        await page.evaluate(() => {
+          const md = document.querySelector('.md');
+          return {
+            style: !!md.querySelector('style'),
+            form: !!md.querySelector('form'),
+            dataAct: !!md.querySelector('[data-act]'),
+            rawId: !!md.querySelector('#skey'),
+            prefixedId: !!md.querySelector('#user-content-skey'),
+            visible: getComputedStyle(document.body).display !== 'none',
+          };
+        }),
+        { style: false, form: false, dataAct: false, rawId: false, prefixedId: true, visible: true },
+      ),
     );
     await page.click('.md button');
     await go('#lib');
     await expect('a README button cannot run app actions', '#lib', 'demo');
-    passed++;
     await go('#zip/demo/lib/x.ex');
-    await page.waitForSelector('#main .hljs-keyword');
-    passed++; // extra language loads on demand
+    await shows('an extra language loads on demand', '#main .hljs-keyword');
     await go('#lib');
-    await page.waitForFunction(() => /#[0-9a-f]{6}/.test(document.querySelector('.build')?.textContent || ''));
-    passed++; // build ID
+    await step('the Library shows the build ID', () =>
+      page.waitForFunction(() => /#[0-9a-f]{6}/.test(document.querySelector('.build')?.textContent || '')),
+    );
 
     await go('#gh/demo/src');
     await expect('wrong prefix and missing slash are corrected', '#zip/demo/src/', 'my dir');
@@ -255,16 +260,16 @@ for (const src of [
     await page.evaluate(() => localStorage.setItem('gv-sec-anthropic', 'sk-ant-test'));
     await go('#lib');
     await page.click('#setbtn');
-    assert.deepStrictEqual(
-      await page.evaluate(() => {
-        const k = document.querySelector('#skey');
-        return [k.getAttribute('value'), k.value];
-      }),
-      [null, 'sk-ant-test'],
-      'saved key must be a property, not a value attribute',
+    await step('a saved key is a property, not a value attribute', async () =>
+      assert.deepStrictEqual(
+        await page.evaluate(() => {
+          const k = document.querySelector('#skey');
+          return [k.getAttribute('value'), k.value];
+        }),
+        [null, 'sk-ant-test'],
+      ),
     );
     await page.click('#ax');
-    passed++;
     await go('#zip/other/notes.md');
     await expect('Markdown file', '#zip/other/notes.md', 'Hello world');
     await page.click('.seg button[data-v="translate"]');

@@ -21,12 +21,10 @@ export const LS = {
 };
 let BUILDID = null;
 const bidText = () => (BUILDID ? ' · #' + BUILDID : '');
-export const buildLine = () => {
-  setTimeout(paintBuild);
-  return `<p class="build">Repo Viewer<span class="bid">${bidText()}</span></p>`;
-};
+/* the line at the foot of the Library; paintBuild() fills in the ID once it is known */
+export const buildLine = () => `<p class="build">Repo Viewer<span class="bid">${bidText()}</span></p>`;
 /* build ID: a short hash of the page and its scripts, so a stale cached copy is easy to spot */
-async function paintBuild() {
+export async function paintBuild() {
   if (BUILDID === null) {
     BUILDID = '';
     try {
