@@ -16,7 +16,7 @@ function getIndex() {
     );
     for (let k = 0; k < tf.length; k++) {
       if (R !== r) return null;
-      if (k % 150 === 149) await new Promise(res => setTimeout(res));
+      if (k % 150 === 149) await tick();
       const f = tf[k];
       for (const it of buildOutline(f)) {
         if (/^(key|section|rule|@)$/.test(it.kind)) continue;
@@ -144,17 +144,11 @@ function onCodeTap(e) {
     closePop();
     return;
   }
-  let off = 0;
-  const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT);
-  let n;
-  while ((n = w.nextNode())) {
-    if (n === c.node) {
-      off += c.offset;
-      break;
-    }
-    off += n.data.length;
-  }
-  const text = t.textContent,
+  const pre = document.createRange();
+  pre.setStart(t, 0);
+  pre.setEnd(c.node, c.offset);
+  const off = pre.toString().length,
+    text = t.textContent,
     fam = olFamily(cur.name),
     wc = fam === 'lisp' ? /[^\s()'"`,;\[\]{}#]/ : /^(css|sh|make)$/.test(fam || '') ? /[\w$-]/ : /[\w$]/;
   let a = off,
@@ -264,7 +258,7 @@ const olWide = () => matchMedia('(min-width:1000px)').matches;
 function clearOL() {
   OL = null;
   body.classList.remove('olon');
-  $('#olsheet').hidden = true;
+  closeOLSheet();
 }
 function olList(host, items, q, onPick) {
   const qq = q.trim().toLowerCase(),
@@ -386,6 +380,7 @@ function setupOutline(f) {
   });
   paintOLState();
 }
+const closeOLSheet = () => ($('#olsheet').hidden = true);
 function openOLSheet() {
   if (!OL) return;
   const sh = $('#olsheet'),
@@ -393,7 +388,7 @@ function openOLSheet() {
     qi = $('#olsq');
   qi.value = '';
   const pick = it => {
-    sh.hidden = true;
+    closeOLSheet();
     setTimeout(() => olJump(it), 30);
   };
   olList(ul, OL.items, '', pick);
