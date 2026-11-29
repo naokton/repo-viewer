@@ -1,0 +1,72 @@
+/* Repo Viewer: syntax colours, for the code view and for code blocks inside rendered Markdown */
+.hljs-doctag,
+.hljs-keyword,
+.hljs-meta .hljs-keyword,
+.hljs-template-tag,
+.hljs-template-variable,
+.hljs-type,
+.hljs-variable.language_ {
+  color: var(--sy-kw);
+}
+.hljs-title,
+.hljs-title.class_,
+.hljs-title.class_.inherited__,
+.hljs-title.function_ {
+  color: var(--sy-ent);
+}
+.hljs-attr,
+.hljs-attribute,
+.hljs-literal,
+.hljs-meta,
+.hljs-number,
+.hljs-operator,
+.hljs-variable,
+.hljs-selector-attr,
+.hljs-selector-class,
+.hljs-selector-id {
+  color: var(--sy-con);
+}
+.hljs-regexp,
+.hljs-string,
+.hljs-meta .hljs-string {
+  color: var(--sy-str);
+}
+.hljs-built_in,
+.hljs-symbol {
+  color: var(--sy-var);
+}
+.hljs-comment,
+.hljs-code,
+.hljs-formula {
+  color: var(--sy-com);
+}
+.hljs-name,
+.hljs-quote,
+.hljs-selector-tag,
+.hljs-selector-pseudo {
+  color: var(--sy-tag);
+}
+.hljs-subst {
+  color: inherit;
+}
+.hljs-section {
+  color: var(--sy-head);
+  font-weight: 700;
+}
+.hljs-bullet {
+  color: var(--sy-list);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 700;
+}
+.hljs-addition {
+  color: var(--sy-ins);
+  background: var(--sy-insbg);
+}
+.hljs-deletion {
+  color: var(--sy-del);
+  background: var(--sy-delbg);
+}

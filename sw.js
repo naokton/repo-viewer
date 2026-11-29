@@ -1,10 +1,12 @@
 // Repo Viewer service worker: network first, cached copy when offline.
-const CACHE = 'rv-2d8f61a3c5';
+const CACHE = 'rv-7c41e09b2d';
 const SHELL = [
   './',
   'index.html',
   'manifest.webmanifest',
   'app/style.css',
+  'app/hl.css',
+  'app/md.css',
   'lib/fflate.js',
   'lib/marked.js',
   'lib/purify.js',

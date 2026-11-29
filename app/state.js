@@ -1,5 +1,5 @@
 // Repo Viewer: The library, the open repository and what is shown; addresses; Back/Forward history.
-import { LS, body, decUri, encPath, extOf, parent } from './core.js';
+import { LS, body, cleanFull, decUri, encPath, extOf, parent } from './core.js';
 import { MIME } from './types.js';
 /* other modules read these through live imports and change them only through the functions below */
 export let REPOS = LS.get('gv-repos', []),
@@ -45,31 +45,50 @@ export const gh = (p, dir) =>
 export const ghLink = (p, label, dir) =>
   R && R.full ? `<a href="${gh(p, dir)}" target="_blank" rel="noopener">${label} ↗</a>` : '';
 /* hashes name the source, the repository and the path: #gh/<owner>/<repo>[@<branch>]/<path> or #zip/<name>/<path>;
-   folders end with "/", so every page has its own address */
-const encP = p => encPath(p).replace(/%40/g, '@');
-const rKey = r => (r.kind === 'gh' ? r.id.replace('#', '@') : r.id),
+   folders end with "/", so every page has its own address. A branch is a single segment ("feature/x" is
+   "feature%2Fx"), so it cannot be confused with the path after it */
+const keepAt = s => s.replace(/%40/g, '@'),
+  encP = p => keepAt(encPath(p));
+const rKey = r => {
+    const i = r.kind === 'gh' ? r.id.indexOf('#') : -1;
+    return i < 0 ? encP(r.id) : encP(r.id.slice(0, i)) + '@' + keepAt(encodeURIComponent(r.id.slice(i + 1)));
+  },
   rSrc = r => (r.kind === 'gh' ? 'gh' : 'zip');
 export const rH = (r, p = '', dir = true) =>
-  '#' + rSrc(r) + '/' + encP(rKey(r) + (p ? '/' + p : '')) + (dir ? '/' : '');
+  '#' + rSrc(r) + '/' + rKey(r) + (p ? '/' + encP(p) : '') + (dir ? '/' : '');
 /* a file's address, ending in ":<line>" to point at a line (a ":" in a name is always encoded) */
 export const fH = (f, line) => (f.h ||= rH(R, f.path, false)) + (line ? ':' + line : ''),
   dH = p => rH(R, p);
-/* a hash names a repository already in the library ({r, p, line}), or a source and an unknown name ({src, s}) */
+/* an address's segments, each decoded on its own so that an encoded "/" stays inside its segment */
+const segsOf = s => s.split('/').map(decUri);
+/* a hash names a repository already in the library ({r, p, line}), or an unknown one: {src}, and for GitHub
+   {full, branch} too ('' when the address names no valid repository).
+   Repositories are matched ignoring case, the longest match winning */
 export function parseHash(h) {
   const m = /^(gh|zip)\/(.+?)(?::(\d+))?$/.exec(h || '');
   if (!m) return null;
-  const s = decUri(m[2]);
-  const lo = s.toLowerCase();
+  const segs = segsOf(m[2]),
+    lo = segs.map(x => x.toLowerCase());
   let r = null,
     n = 0;
   for (const x of REPOS) {
-    const k = rKey(x).toLowerCase();
-    if (k.length > n && (lo === k || lo.startsWith(k + '/'))) {
+    const k = segsOf(rKey(x));
+    if (k.length > n && k.length <= lo.length && k.every((y, i) => y.toLowerCase() === lo[i])) {
       r = x;
       n = k.length;
     }
   }
-  return r ? { r, p: s.slice(n + 1).replace(/\/+$/, ''), line: +m[3] || 0 } : { src: m[1], s };
+  if (r) return { r, p: segs.slice(n).join('/').replace(/\/+$/, ''), line: +m[3] || 0 };
+  if (m[1] !== 'gh') return { src: m[1] };
+  /* an unknown GitHub repository, read back from rKey's form "<owner>/<repo>[@<branch>]": a repository name has no
+     "@", a branch may */
+  const [own = '', rb = ''] = segs,
+    at = rb.indexOf('@');
+  return {
+    src: 'gh',
+    full: cleanFull(own + '/' + (at < 0 ? rb : rb.slice(0, at))),
+    branch: at < 0 ? '' : rb.slice(at + 1),
+  };
 }
 export const saveRepos = () => LS.set('gv-repos', REPOS);
 /* the branch a GitHub repository stays on, or '' when it follows the default branch. Entries saved before

@@ -219,11 +219,13 @@ export const fmt = n =>
         ? (n / 1048576).toFixed(1) + ' MB'
         : (n / 1073741824).toFixed(1) + ' GB';
 export const ic = (id, c = '') => `<svg class="ic ${c}"><use href="#${id}"/></svg>`;
+/* the headings of rendered Markdown, which get anchors and make the outline */
+export const MD_HEADS = 'h1,h2,h3,h4,h5,h6';
 export const parent = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
 export const cleanFull = v => {
   v = (v || '')
     .trim()
-    .replace(/^https?:\/\/(www\.)?github\.com\//i, '')
+    .replace(/^(https?:\/\/)?(www\.)?github\.com\//i, '')
     .replace(/(\.git)?\/*$/, '')
     .split('/')
     .slice(0, 2)

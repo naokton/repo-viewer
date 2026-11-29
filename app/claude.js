@@ -48,7 +48,8 @@ export async function claudeStream(prompt, o = {}) {
   const rd = r.body.getReader(),
     dec = new TextDecoder();
   let buf = '',
-    text = '';
+    text = '',
+    stop = '';
   try {
     for (;;) {
       const { value, done } = await rd.read();
@@ -69,7 +70,8 @@ export async function claudeStream(prompt, o = {}) {
         if (j.type === 'content_block_delta' && j.delta && j.delta.type === 'text_delta') {
           text += j.delta.text;
           o.onText && o.onText({ text });
-        } else if (j.type === 'error')
+        } else if (j.type === 'message_delta' && j.delta && j.delta.stop_reason) stop = j.delta.stop_reason;
+        else if (j.type === 'error')
           throw {
             code: j.error && j.error.type === 'overloaded_error' ? 'overloaded' : 'upstream_error',
             message: j.error && j.error.message,
@@ -80,6 +82,8 @@ export async function claudeStream(prompt, o = {}) {
     if (o.signal?.aborted) throw { code: 'cancelled' };
     throw e && e.code ? e : { code: 'upstream_error', message: e && e.message };
   }
+  /* an answer cut off at max_tokens is not the whole answer */
+  if (stop === 'max_tokens') throw { code: 'max_tokens', message: 'The answer was cut off at the length limit' };
   if (!text.trim()) throw { code: 'empty_completion', message: 'Empty answer' };
   return { text };
 }

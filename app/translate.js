@@ -14,24 +14,32 @@ const LANGS = [
   ['fr', 'Français', 'French'],
   ['de', 'Deutsch', 'German'],
 ];
+/* split Markdown into parts of about max characters, at headings or blank lines and never inside a fenced block,
+   except that a block too long for one answer is closed and opened again with its own fence lines */
 function chunkMd(t, max = 6000) {
   const out = [];
   let buf = [],
     len = 0,
-    fence = false;
+    fence = null;
   for (const l of t.split('\n')) {
     const isF = /^\s*(```|~~~)/.test(l);
+    if (fence && !isF && len > max * 2) {
+      out.push(buf.concat(fence.close).join('\n'));
+      buf = [fence.open];
+      len = fence.open.length + 1;
+    }
     if (
       !fence &&
-      !isF &&
       buf.length &&
-      ((len > max * 0.5 && /^#{1,6}\s/.test(l)) || (len > max && !l.trim()) || len > max * 2)
+      (isF
+        ? len > max /* a long block starts a part of its own */
+        : (len > max * 0.5 && /^#{1,6}\s/.test(l)) || (len > max && !l.trim()) || len > max * 2)
     ) {
       out.push(buf.join('\n'));
       buf = [];
       len = 0;
     }
-    if (isF) fence = !fence;
+    if (isF) fence = fence ? null : { open: l, close: l.match(/^\s*(`+|~+)/)[0] };
     buf.push(l);
     len += l.length + 1;
   }
@@ -42,6 +50,7 @@ const TR_ERR = {
   rate_limited: 'Rate limited. Try again in a little while.',
   bad_key: 'Your API key was rejected — check it in Settings.',
   overloaded: 'Claude is overloaded. Try again shortly.',
+  max_tokens: 'This part was too long for one answer, so its translation was cut off and not saved.',
 };
 const cleanTr = t => {
   t = (t || '').replace(/^\s*=====BEGIN=====[^\n]*\n?/, '').replace(/\n?=====END=====\s*$/, '');

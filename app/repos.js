@@ -57,6 +57,14 @@ function build(meta, entries) {
     d.files.sort((a, b) => cmp(RD.files[a].name, RD.files[b].name));
   }
 }
+/* base, or base~2, base~3…: an id no library entry uses yet, so a new import never drops an unrelated entry.
+   Ids are compared ignoring case, as addresses are */
+function freeId(base) {
+  let id = base,
+    k = 2;
+  while (REPOS.some(r => r.id.toLowerCase() === id.toLowerCase())) id = base + '~' + k++;
+  return id;
+}
 /* put a freshly imported repository first in the library and show it */
 function addRepo(meta, entries) {
   try {
@@ -79,7 +87,7 @@ async function importZip(file) {
       full = cleanFull($('#own')?.value) || (tgt ? tgt.full : '');
     const same = !tgt && full && REPOS.find(r => r.full && r.full.toLowerCase() === full.toLowerCase()),
       old = tgt || same,
-      id = old ? old.id : (full || top || file.name).toLowerCase(),
+      id = old ? old.id : freeId((full || top || file.name).toLowerCase()),
       branch = ($('#br')?.value || '').trim() || (old && old.branch) || '';
     const meta = {
       id,
@@ -235,20 +243,23 @@ export async function importGitHub(full, branch, targetId) {
     if (st) st.textContent = t;
   };
   try {
+    const tgt = targetId && REPOS.find(r => r.id === targetId);
+    /* a GitHub entry's id and address name its repository, so Update cannot turn it into another one */
+    if (tgt && tgt.kind === 'gh' && full.toLowerCase() !== tgt.full.toLowerCase())
+      throw Error(`This entry is ${tgt.full}. Add ${full} as a new repository instead.`);
     say('Contacting GitHub…');
     const g = await ghResolve(full, branch);
     say('Reading the file list…');
     const tree = await ghTree(g.full, g.sha);
+    /* an entry on the branch asked for: a GitHub entry pinned to it, or following the default branch when none was
+       asked for (another branch, or following instead of pinned, is an entry of its own); a ZIP on that branch */
+    const onBranch = r =>
+      r.kind === 'gh' ? pinnedBranch(r) === (branch ? g.branch : '') : !branch || (r.branch || '') === g.branch;
     const old =
-      REPOS.find(r => r.id === targetId) ||
-      REPOS.find(
-        r =>
-          r.full &&
-          r.full.toLowerCase() === g.full.toLowerCase() &&
-          /* no branch asked for: the entry that follows the default branch, not one kept on another branch */
-          (branch ? (r.branch || '') === g.branch : !pinnedBranch(r)),
-      );
-    const id = old ? old.id : g.full.toLowerCase() + (branch ? '#' + g.branch : '');
+      tgt && (tgt.kind !== 'gh' || onBranch(tgt))
+        ? tgt
+        : REPOS.find(r => r.full && r.full.toLowerCase() === g.full.toLowerCase() && onBranch(r));
+    const id = old ? old.id : freeId(g.full.toLowerCase() + (branch ? '#' + g.branch : ''));
     if (old && old.kind === 'gh' && old.sha && old.sha !== g.sha) purgeFiles(old);
     if (old && old.kind !== 'gh') {
       mem.delete(old.id);
@@ -284,7 +295,11 @@ export async function importGitHub(full, branch, targetId) {
     if (!st) toast(e.message);
   }
 }
-const purgeFiles = r => IDB.delPrefix(fileKey(r, ''), 'files').catch(() => {});
+/* forget r's downloaded files, unless another entry is the same repository at the same commit and shares them */
+const purgeFiles = r => {
+  if (REPOS.some(o => o.id !== r.id && o.kind === 'gh' && o.full === r.full && o.sha === r.sha)) return;
+  IDB.delPrefix(fileKey(r, ''), 'files').catch(() => {});
+};
 /* open a library entry for the address shown. signal: aborts when the next view starts; after that nothing more
    happens, so a slow open cannot replace or leave what is shown by then */
 export async function openRepo(id, signal) {
@@ -434,7 +449,11 @@ export function openAdd(r = null) {
     return;
   }
   /* a GitHub repository's files are downloaded through its link, so the link cannot change on its own */
-  if (r.kind === 'gh') return;
+  if (r.kind === 'gh') {
+    $('#own').readOnly = true;
+    $('#sfh').textContent = 'Another branch opens as a separate entry.';
+    return;
+  }
   $('#sfh').textContent = 'Save GitHub info only keeps the current files. Clear the repository field to unlink.';
   $('#sfx').innerHTML = '<button id="asave" class="btn">Save GitHub info only</button>';
   $('#asave').addEventListener('click', () => {

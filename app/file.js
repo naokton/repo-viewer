@@ -49,7 +49,10 @@ export async function showFile(f, signal, o = {}) {
   /* line: shown in Source view, then forgotten; shown: the mode on screen; drawn: aborts the body drawn last */
   let line = o.line || 0,
     shown = '',
-    drawn = null;
+    drawn = null,
+    /* the highlighter was asked for once in this view: a failed load shows plain text now and is retried the
+       next time the file is opened */
+    langTried = false;
   /* clicked: the Translate button was just pressed, so translate even with nothing saved yet */
   const draw = (clicked = false) => {
     const mode = !md || line ? 'source' : prefs.md,
@@ -88,10 +91,10 @@ export async function showFile(f, signal, o = {}) {
     }
     const lang = langOf(f.name),
       big = f.text.length >= 300000;
-    if (lang && !big && !hasLang(lang) && !f._lf) {
+    if (lang && !big && !hasLang(lang) && !langTried) {
       bd.innerHTML = '<p class="note">Loading…</p>';
       loadLang(lang).then(() => {
-        f._lf = 1;
+        langTried = true;
         if (!sig.aborted) draw();
       });
       return;

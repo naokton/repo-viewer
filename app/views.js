@@ -1,5 +1,5 @@
 // Repo Viewer: Library, file tree, folder view, Markdown and Mermaid.
-import { $, LS, body, decUri, esc, fmt, ic, loadScript, main, parent, resolve, splitFm } from './core.js';
+import { $, LS, MD_HEADS, body, decUri, encPath, esc, fmt, ic, loadScript, main, parent, splitFm } from './core.js';
 import { hasLang, highlight, hlLang, icon, loadLang } from './types.js';
 import { R, RD, blobUrl, cur, curDir, dH, fH, gh, ghLink, setView } from './state.js';
 import { setCrumbs } from './route.js';
@@ -80,46 +80,201 @@ export function showDir(d, signal) {
     needsLoad(rf) ? loadFile(rf).then(go, () => {}) : go();
   }
 }
-/* Markdown comes from other people's repositories. Besides DOMPurify's defaults, drop <style> (it could restyle the
-   app or read attribute values) and <form>; drop style attributes and popovers, which could lay a link or a fake
-   screen over the whole app (GitHub drops style too; tables align with the align attribute); drop data-* attributes
-   (the app's own buttons use them, e.g. data-act); and prefix id/name with "user-content-" so a README cannot shadow
-   the app's elements such as #skey */
+/* Markdown comes from other people's repositories, and a translation is model output: both are untrusted. So:
+   - it is drawn in the shadow root of its <article class="md">: the app's stylesheet, its queries and its delegated
+     clicks never meet it, and its nodes cannot shadow the app's ids or globals;
+   - the article contains it (style.css): nothing inside can be positioned or painted outside the article's box;
+   - only the tags and attributes below survive: no SVG or MathML, no style, no popover or dialog, no class except
+     a code block's language;
+   - every link and image URL is classified while the content is still inert (DOMPurify returns it in a document
+     without a window), so nothing loads or navigates before its URL has been looked at */
 const MD_PURIFY = {
-  FORBID_TAGS: ['style', 'form'],
-  FORBID_ATTR: ['style', 'popover', 'popovertarget', 'popovertargetaction'],
+  ALLOWED_TAGS: [
+    'h1',
+    'h2',
+    'h3',
+    'h4',
+    'h5',
+    'h6',
+    'p',
+    'br',
+    'hr',
+    'blockquote',
+    'pre',
+    'code',
+    'em',
+    'strong',
+    'b',
+    'i',
+    'u',
+    'del',
+    's',
+    'ins',
+    'sub',
+    'sup',
+    'kbd',
+    'samp',
+    'var',
+    'mark',
+    'abbr',
+    'cite',
+    'q',
+    'small',
+    'span',
+    'div',
+    'ul',
+    'ol',
+    'li',
+    'dl',
+    'dt',
+    'dd',
+    'table',
+    'thead',
+    'tbody',
+    'tfoot',
+    'tr',
+    'th',
+    'td',
+    'caption',
+    'figure',
+    'figcaption',
+    'a',
+    'img',
+    'details',
+    'summary',
+    'input',
+  ],
+  ALLOWED_ATTR: [
+    'href',
+    'src',
+    'alt',
+    'title',
+    'align',
+    'valign',
+    'width',
+    'height',
+    'colspan',
+    'rowspan',
+    'start',
+    'type',
+    'checked',
+    'disabled',
+    'open',
+    'lang',
+    'dir',
+    'class',
+    'id',
+    'name',
+  ],
   ALLOW_DATA_ATTR: false,
-  SANITIZE_NAMED_PROPS: true,
+  ALLOW_ARIA_ATTR: false,
+  /* ids and names only become anchors inside the shadow root, which takes no part in named access, so one called
+     "reset" or "title" is kept rather than dropped */
+  SANITIZE_DOM: false,
+  RETURN_DOM_FRAGMENT: true,
 };
+/* the stylesheets of every shadow root: Markdown and syntax colours, the latter also the document's (the code view).
+   They are live, so what was drawn before they are filled is styled when they are; a sheet that cannot be fetched
+   stays empty. Filled once at start-up, without holding up the first page */
+const MD_SHEET = new CSSStyleSheet(),
+  HL_SHEET = new CSSStyleSheet();
+export function loadMdStyles() {
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, HL_SHEET];
+  for (const [sh, u] of [
+    [MD_SHEET, 'app/md.css'],
+    [HL_SHEET, 'app/hl.css'],
+  ])
+    fetch(u)
+      .then(r => (r.ok ? r.text() : Promise.reject(Error(u))))
+      .then(t => sh.replace(t))
+      .catch(() => {});
+}
+/* the base URL for Markdown at dir, for classify() */
+const REPO = 'https://repo.invalid',
+  repoBase = dir => REPO + '/' + (dir ? encPath(dir) + '/' : '');
+/* a URL in Markdown at base: a file or folder of the repository { path }, a web page { web }, an e-mail address or
+   phone number { mail }, or null for anything else (javascript:, data:, a custom scheme, unparsable). The repository
+   is a made-up https origin, so the browser's own URL parser decides what is relative: "//host", "http:host" and
+   "\\host" name another host, while "https:x" is a path in the repository, as it would be on the page */
+function classify(raw, base) {
+  let u;
+  try {
+    u = new URL(raw, base);
+  } catch (e) {
+    return null;
+  }
+  if (u.origin === REPO)
+    return {
+      path: u.pathname.slice(1).split('/').map(decUri).join('/').replace(/\/+$/, ''),
+    };
+  if (u.protocol === 'https:' || u.protocol === 'http:') return { web: u.href };
+  if (u.protocol === 'mailto:' || u.protocol === 'tel:') return { mail: u.href };
+  return null;
+}
+/* a link that opens in a new tab and sends no referrer (an HTML or an SVG <a>) */
+const newTab = (a, href) => {
+  a.setAttribute('href', href);
+  a.setAttribute('target', '_blank');
+  a.setAttribute('rel', 'noopener noreferrer');
+};
+/* a "#…" link in rendered Markdown (data-to: the name, lower-cased) scrolls to the heading or anchor of that name;
+   the app's own links start with "#" too, so only those are taken */
+function onAnchor(e) {
+  const a = e.target.closest('a[data-to]');
+  if (!a) return;
+  e.preventDefault();
+  const k = a.dataset.to,
+    t = [...this.querySelectorAll('[data-anchor]')].find(h => h.dataset.anchor === k || h.dataset.id === k);
+  t && t.scrollIntoView({ behavior: 'smooth' });
+}
+/* the shadow root of article el, holding text rendered as Markdown (front matter shown as a block). path: the
+   file's path, for its relative links and images */
 export function renderMd(el, text, path) {
+  let root = el.shadowRoot;
+  if (!root) {
+    root = el.attachShadow({ mode: 'open' });
+    root.adoptedStyleSheets = [MD_SHEET, HL_SHEET];
+    root.addEventListener('click', onAnchor);
+  }
+
   if (!window.marked || !window.DOMPurify) {
-    el.innerHTML = `<pre>${esc(text)}</pre>`;
+    root.innerHTML = `<pre>${esc(text)}</pre>`;
     return;
   }
-  const [, rest, fm] = splitFm(text);
-  el.innerHTML =
-    (fm ? `<pre class="fm"><code>${esc(fm)}</code></pre>` : '') +
-    DOMPurify.sanitize(marked.parse(rest, { gfm: true }), MD_PURIFY);
-  el.querySelectorAll('blockquote>p:first-child').forEach(p => {
+  const [, rest, fm] = splitFm(text),
+    frag = DOMPurify.sanitize(marked.parse(rest, { gfm: true }), MD_PURIFY),
+    base = repoBase(parent(path));
+  /* class: only a code block's language; inputs: only task-list checkboxes, which cannot be ticked; id and name:
+     kept only as anchors for "#…" links */
+  for (const x of frag.querySelectorAll('[class],[id],[name],input')) {
+    const lang = x.localName === 'code' && (x.getAttribute('class') || '').match(/(?:^|\s)(language-[\w+#.-]+)/);
+    x.removeAttribute('class');
+    if (lang) x.className = lang[1];
+    const anchor = x.getAttribute('id') || x.getAttribute('name');
+    x.removeAttribute('id');
+    x.removeAttribute('name');
+    if (anchor) x.dataset.anchor = anchor.toLowerCase();
+    if (x.localName === 'input') {
+      if ((x.getAttribute('type') || '').toLowerCase() !== 'checkbox') x.remove();
+      else x.disabled = true;
+    }
+  }
+  frag.querySelectorAll('blockquote>p:first-child').forEach(p => {
     const m =
       p.firstChild &&
       p.firstChild.nodeType === 3 &&
       p.firstChild.textContent.match(/^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*/);
     if (!m) return;
     p.firstChild.textContent = p.firstChild.textContent.slice(m[0].length);
-    const b = document.createElement('b');
+    const b = p.ownerDocument.createElement('b');
     b.className = 'al';
     b.textContent = m[1];
     p.prepend(b);
     p.closest('blockquote').classList.add('al-' + m[1].toLowerCase());
   });
-  const dir = parent(path),
-    seen = {},
-    newTab = a => {
-      a.target = '_blank';
-      a.rel = 'noopener';
-    };
-  el.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach(h => {
+  /* no prototype, so a heading named "constructor" or "toString" is not taken as seen */
+  const seen = Object.create(null);
+  frag.querySelectorAll(MD_HEADS).forEach(h => {
     let s = h.textContent
       .trim()
       .toLowerCase()
@@ -127,37 +282,45 @@ export function renderMd(el, text, path) {
       .replace(/\s/g, '-');
     if (s in seen) s += '-' + ++seen[s];
     else seen[s] = 0;
+    /* a heading's own id stays an anchor too */
+    if (h.dataset.anchor && h.dataset.anchor !== s) h.dataset.id = h.dataset.anchor;
     h.dataset.anchor = s;
   });
-  el.querySelectorAll('a[href]').forEach(a => {
+  for (const a of frag.querySelectorAll('a')) {
     const href = a.getAttribute('href');
-    if (/^https?:/i.test(href)) {
-      newTab(a);
-      return;
-    }
+    a.removeAttribute('href');
+    if (href == null) continue;
     if (href.startsWith('#')) {
-      a.addEventListener('click', e => {
-        e.preventDefault();
-        const k = decUri(href.slice(1));
-        const t = [...el.querySelectorAll('[data-anchor]')].find(h => h.dataset.anchor === k.toLowerCase());
-        t && t.scrollIntoView({ behavior: 'smooth' });
-      });
-      return;
+      a.href = href;
+      a.dataset.to = decUri(href.slice(1)).toLowerCase();
+      continue;
     }
-    if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return;
-    const p = resolve(dir, href.split(/[?#]/)[0]),
-      f = RD.byPath.get(p);
+    const c = classify(href, base);
+    if (!c) continue;
+    if (c.web) {
+      newTab(a, c.web);
+      continue;
+    }
+    if (c.mail) {
+      a.href = c.mail;
+      a.rel = 'noreferrer';
+      continue;
+    }
+    const f = RD.byPath.get(c.path);
     if (f) a.href = fH(f);
-    else if (RD.dirIdx.has(p)) a.href = dH(p);
-    else if (R.full) {
-      a.href = gh(p);
-      newTab(a);
-    } else a.removeAttribute('href');
-  });
-  for (const img of el.querySelectorAll('img')) {
+    else if (RD.dirIdx.has(c.path)) a.href = dH(c.path);
+    else if (R.full) newTab(a, gh(c.path));
+  }
+  /* an image shows a file of the repository, a data: URL or an https image; anything else becomes a note */
+  for (const img of frag.querySelectorAll('img')) {
     const src = img.getAttribute('src') || '';
-    if (src.startsWith('data:')) continue;
-    const f = /^([a-z]+:)?\/\//i.test(src) ? null : RD.byPath.get(resolve(dir, src.split(/[?#]/)[0]));
+    img.removeAttribute('src');
+    if (/^data:image\//i.test(src)) {
+      img.src = src;
+      continue;
+    }
+    const c = classify(src, base),
+      f = c && c.path != null ? RD.byPath.get(c.path) : null;
     if (f && f.kind === 'i') {
       if (f.bytes) img.src = blobUrl(f);
       else
@@ -169,19 +332,22 @@ export function renderMd(el, text, path) {
         );
       continue;
     }
-    if (/^https:/i.test(src)) {
+    if (c && c.web && c.web.startsWith('https:')) {
       img.loading = 'lazy';
       img.referrerPolicy = 'no-referrer';
+      img.src = c.web;
       continue;
     }
-    const s = document.createElement('span');
+    const s = img.ownerDocument.createElement('span');
     s.className = 'rimg';
     s.textContent = 'image: ' + (img.alt || src.split('/').pop() || 'external');
     img.replaceWith(s);
   }
-  renderMermaid(el);
+  root.innerHTML = fm ? `<pre class="fm"><code>${esc(fm)}</code></pre>` : '';
+  root.append(frag);
+  renderMermaid(root);
   if (window.hljs)
-    el.querySelectorAll('pre code').forEach(c => {
+    root.querySelectorAll('pre code').forEach(c => {
       if (c.closest('.fm')) return;
       const lang = ((c.className.match(/language-(\S+)/) || [])[1] || '').toLowerCase();
       if (!lang || lang === 'mermaid') return;
@@ -204,18 +370,22 @@ const mmdCache = new Map();
 /* each drawn diagram keeps its source, so a theme change can redraw it in place */
 const mmdSrc = new WeakMap();
 export function rethemeMermaid() {
-  let n = 0;
-  for (const d of main.querySelectorAll('.mmd')) {
-    const src = mmdSrc.get(d);
-    if (src == null) continue;
-    const pre = document.createElement('pre'),
-      code = pre.appendChild(document.createElement('code'));
-    code.className = 'language-mermaid';
-    code.textContent = src;
-    d.replaceWith(pre);
-    n++;
+  for (const art of main.querySelectorAll('article.md')) {
+    const root = art.shadowRoot;
+    if (!root) continue;
+    let n = 0;
+    for (const d of root.querySelectorAll('.mmd')) {
+      const src = mmdSrc.get(d);
+      if (src == null) continue;
+      const pre = document.createElement('pre'),
+        code = pre.appendChild(document.createElement('code'));
+      code.className = 'language-mermaid';
+      code.textContent = src;
+      d.replaceWith(pre);
+      n++;
+    }
+    if (n) renderMermaid(root);
   }
-  if (n) renderMermaid(main);
 }
 const loadMermaid = () =>
   loadScript('lib/mermaid.min.js').then(() => window.mermaid || Promise.reject(Error('missing')));
@@ -248,6 +418,19 @@ function fitBox(sv) {
     sv.setAttribute('width', vb[2]);
   } catch (e) {}
 }
+/* a diagram's links ("click A href …"): a web page opens in a new tab, anything else is no link at all, so a diagram
+   can neither navigate the app nor move it to another of its addresses */
+const XLINK = 'http://www.w3.org/1999/xlink';
+function safeLinks(d) {
+  for (const a of d.querySelectorAll('a')) {
+    const raw = a.getAttribute('href') ?? a.getAttributeNS(XLINK, 'href'),
+      c = raw == null ? null : classify(raw, repoBase(''));
+    a.removeAttribute('href');
+    a.removeAttributeNS(XLINK, 'href');
+    a.removeAttribute('target');
+    if (c && c.web) newTab(a, c.web);
+  }
+}
 async function renderMermaid(el) {
   const blocks = [...el.querySelectorAll('pre>code.language-mermaid')];
   if (!blocks.length) return;
@@ -270,6 +453,23 @@ async function renderMermaid(el) {
   m.initialize({
     startOnLoad: false,
     securityLevel: 'strict',
+    /* settings a diagram's own %%{init}%% cannot change: mermaid draws in the app's document before the SVG is
+       moved into the shadow root, so a diagram must not bring its own CSS or theme */
+    secure: [
+      'secure',
+      'securityLevel',
+      'startOnLoad',
+      'maxTextSize',
+      'maxEdges',
+      'suppressErrorRendering',
+      'theme',
+      'themeCSS',
+      'themeVariables',
+      'fontFamily',
+      'altFontFamily',
+      'htmlLabels',
+      'dompurifyConfig',
+    ],
     theme: 'base',
     htmlLabels: false,
     flowchart: { htmlLabels: false },
@@ -338,6 +538,7 @@ async function renderMermaid(el) {
     d.className = 'mmd fit';
     d.title = 'Tap to zoom';
     d.innerHTML = svg;
+    safeLinks(d);
     const sv = d.querySelector('svg');
     mmdSrc.set(d, src);
     d.addEventListener('click', () => d.classList.toggle('fit'));
