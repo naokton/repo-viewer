@@ -8,7 +8,6 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same pull request replaces the run still in progress.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -23,7 +22,6 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          # Node 24 ships npm 11, which applies min-release-age in .npmrc; npm 10 ignores it.
           node-version: 24
       - name: Install tools from the lockfile
         run: npm ci
