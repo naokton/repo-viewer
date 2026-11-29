@@ -520,6 +520,34 @@ for (const src of [
     await go('#gh/acme/tools@a@b/README.md');
     await expect('a branch with "@" is offered whole', '#gh/acme/tools@a@b/README.md', '@ a@b');
 
+    const contents = () => apiPaths.filter(p => p.includes('/contents/'));
+    // forget the downloaded GitHub files, so the views below download them again
+    await page.evaluate(() => import('./app/core.js').then(m => m.IDB.op('files', 'readwrite', s => s.clear())));
+    await page.evaluate(() => localStorage.setItem('gv-sec-github', 'github_pat_test'));
+    const mark = errors.length;
+    const before = contents().length;
+    await go('#gh/acme/tools/README.md');
+    await expect('a public file is downloaded…', '#gh/acme/tools/README.md', 'Hi');
+    await step('… from raw.githubusercontent.com even with a token, sparing the API limit', async () =>
+      assert.strictEqual(contents().length, before),
+    );
+    const limited = r =>
+      r.fulfill({
+        status: 429,
+        headers: { 'access-control-allow-origin': '*' },
+        body: '',
+      });
+    await page.route('https://raw.githubusercontent.com/**', limited);
+    await go('#gh/acme/tools/src/app.js');
+    await expect('when raw refuses, a token lets the API stand in', '#gh/acme/tools/src/app.js', 'const');
+    await step('… through the contents API', async () =>
+      assert(contents().some(p => p.endsWith('/contents/src/app.js'))),
+    );
+    await page.evaluate(() => localStorage.removeItem('gv-sec-github'));
+    await page.unroute('https://raw.githubusercontent.com/**', limited);
+    // the browser logs each refused download
+    errors.splice(mark, Infinity, ...errors.slice(mark).filter(m => !/status of 429/.test(m)));
+
     assert.deepStrictEqual(errors, [], 'page errors');
     console.log(`ok: ${passed} steps passed`);
   } catch (e) {

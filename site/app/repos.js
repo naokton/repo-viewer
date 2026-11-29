@@ -199,12 +199,19 @@ export function loadFile(f) {
       b = await IDB.get(key, 'files');
     } catch (e) {}
     if (!b) {
-      const r =
-        SECRETS.get('github') || repo.priv
-          ? await ghFetch(`https://api.github.com/repos/${repo.full}/contents/${encPath(f.path)}?ref=${repo.sha}`, {
-              headers: { ...ghHeaders(), Accept: 'application/vnd.github.raw' },
-            })
-          : await ghFetch(`https://raw.githubusercontent.com/${repo.full}/${repo.sha}/${encPath(f.path)}`);
+      const api = () =>
+        ghFetch(`https://api.github.com/repos/${repo.full}/contents/${encPath(f.path)}?ref=${repo.sha}`, {
+          headers: { ...ghHeaders(), Accept: 'application/vnd.github.raw' },
+        });
+      /* a public repository's files come from raw.githubusercontent.com, which does not count against the API limit,
+         even with a token; the API serves private ones, and with a token stands in when raw fails (a limit, or a
+         repository made private since) */
+      const r = await (repo.priv
+        ? api()
+        : ghFetch(`https://raw.githubusercontent.com/${repo.full}/${repo.sha}/${encPath(f.path)}`).catch(e => {
+            if (!SECRETS.get('github')) throw e;
+            return api();
+          }));
       b = new Uint8Array(await r.arrayBuffer());
       IDB.put(key, b, 'files').catch(() => {});
     }
