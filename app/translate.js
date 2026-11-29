@@ -152,7 +152,7 @@ export async function trView(f, bd, signal, fallback) {
   const status = () => {
     const k = out.length;
     st.classList.toggle('busy', !!ctrl);
-    go.classList.toggle('sec', !ctrl && k === n);
+    go.classList.toggle('pri', !!ctrl || k !== n);
     go.textContent = buttonText(k);
     go.title = !ctrl && k === n ? 'Translate again from scratch with the current settings' : '';
     st.textContent = statusText(k);

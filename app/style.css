@@ -75,12 +75,10 @@ body {
   outline: 1px solid var(--salient);
   outline-offset: 1px;
 }
+/* links are controls by default: text colour, no underline (see "links in running text" for the exceptions) */
 a {
-  color: var(--salient);
+  color: inherit;
   text-decoration: none;
-}
-a:hover {
-  text-decoration: underline;
 }
 b,
 strong {
@@ -111,8 +109,11 @@ button {
   cursor: pointer;
   white-space: nowrap;
 }
-button:hover,
-.tools a:hover {
+/* controls under the pointer; :where keeps the specificity of button:hover, and disabled buttons stay as they are */
+button:where(:enabled):hover,
+a.btn:hover,
+.tools a:hover,
+.bar a.nav:hover {
   background: color-mix(in srgb, var(--faded) 35%, var(--subtle));
 }
 svg.ic {
@@ -139,16 +140,10 @@ svg.dirc {
 /* ---- shared patterns */
 /* pressed and primary controls: filled with the salient colour */
 button[aria-pressed='true'],
-.btn.pri,
-#trgo,
+button.pri,
 .frow label {
   background: var(--salient);
   color: var(--bg);
-}
-.tools button[aria-pressed='true'],
-.btn.pri,
-#trgo,
-.frow label {
   font-weight: 700;
 }
 /* unavailable controls */
@@ -157,24 +152,14 @@ button:disabled,
   opacity: 0.5;
   cursor: default;
 }
-/* links that work as controls: text colour, and no underline under the pointer */
-.bar .nav,
-#where a,
-.tree a,
-.tools a,
-.chips a,
-.list a,
-#res a,
-.btn {
-  color: var(--fg);
+/* links in running text: a note's link to GitHub, the path in the header, the recent files */
+.note a {
+  color: var(--salient);
 }
-.nav:hover,
-#rname:hover,
-.tools a:hover,
-.list a:hover,
-#res a:hover,
-.btn:hover {
-  text-decoration: none;
+.note a:hover,
+#where a:hover,
+.chips a:hover {
+  text-decoration: underline;
 }
 /* rows of a list, under the pointer */
 .tree a:hover,
@@ -250,13 +235,6 @@ button:disabled,
   font: 400 13px / var(--H) var(--mono);
   white-space: nowrap;
 }
-.bar button {
-  background: none;
-}
-.bar button:hover,
-.bar a.nav:hover {
-  background: color-mix(in srgb, var(--faded) 30%, transparent);
-}
 .bar .nav {
   display: flex;
   align-items: center;
@@ -267,12 +245,10 @@ button:disabled,
   width: 16px;
   height: 16px;
 }
-.bar .nav:disabled {
+.bar .sep {
   color: var(--faded);
-  background: none;
 }
 .bar .hsep {
-  color: var(--faded);
   padding: 0 0 0 2px;
 }
 body.lib .hsep,
@@ -304,7 +280,6 @@ body.lib #hm {
   flex: 1;
   display: flex;
   align-items: center;
-  color: var(--faded);
   padding-right: 6px;
   mask-image: linear-gradient(90deg, transparent, #000 12px);
 }
@@ -393,9 +368,6 @@ body.nav .scrim {
   padding: 0 10px;
   background: none;
   text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-decoration: none;
 }
 .tree .dr {
   display: flex;
@@ -465,10 +437,6 @@ body.prose main {
 .tools a {
   background: var(--subtle);
 }
-.tools button:disabled {
-  background: var(--hi);
-  color: var(--faded);
-}
 .tools .tm {
   margin-left: auto;
   padding-left: 12px;
@@ -476,7 +444,6 @@ body.prose main {
   align-self: center;
   color: var(--faded);
   font-size: 12px;
-  white-space: nowrap;
 }
 .seg {
   display: inline-flex;
@@ -507,11 +474,6 @@ body.prose main {
 }
 #trgo {
   min-height: 28px;
-}
-#trgo.sec {
-  background: var(--subtle);
-  color: var(--fg);
-  font-weight: 400;
 }
 #trs {
   color: var(--faded);
@@ -551,7 +513,6 @@ body.prose main {
   grid-template-columns: auto minmax(0, 1fr);
   width: max-content;
   min-width: 100%;
-  margin: 0;
   padding: 8px 0;
   touch-action: manipulation;
 }
@@ -592,7 +553,6 @@ body.prose main {
 /* the box of rendered Markdown, whose content is drawn in its shadow root (app/md.css). It contains everything drawn
    inside: nothing can be positioned or painted outside it, or stack above the app */
 .md {
-  display: block;
   contain: layout paint;
   isolation: isolate;
   font: 400 16px/1.75 var(--sans);
@@ -639,7 +599,6 @@ body.prose main {
   padding: 2px 8px;
   background: var(--hi);
   border: 1px solid var(--subtle);
-  max-width: 100%;
 }
 .rdh {
   font-size: 12px;
@@ -763,6 +722,7 @@ body.prose main {
   background: var(--subtle);
   font-weight: 400;
 }
+/* a link has no disabled state: keep it from being followed */
 .btn[aria-disabled='true'] {
   pointer-events: none;
 }
@@ -821,6 +781,7 @@ body.prose main {
   height: 36px;
 }
 .frow label {
+  flex: none;
   padding: 0 10px;
   line-height: 36px;
   font-size: 13px;
@@ -970,9 +931,6 @@ body.prose main {
 .oll button.cur {
   background: var(--subtle);
   color: var(--strong);
-}
-#olsheet .frow label {
-  white-space: nowrap;
 }
 #olsheet .oll {
   overflow: auto;
