@@ -15,7 +15,7 @@ import {
   toast,
 } from './core.js';
 import { navGo, route } from './route.js';
-import { rethemeMermaid } from './views.js';
+import { loadMdStyles, rethemeMermaid } from './views.js';
 import { openFinder } from './finder.js';
 /* the theme button or the system theme changed: repaint, and redraw diagrams if the theme in effect changed */
 let shownTheme = effTheme();
@@ -55,6 +55,4 @@ addEventListener('keydown', e => {
 if ('serviceWorker' in navigator && /^(https:|http:\/\/localhost)/.test(location.href))
   navigator.serviceWorker.register('sw.js').catch(() => {});
 if (!window.fflate) main.innerHTML = '<p class="note">Could not load libraries. Check your connection and reload.</p>';
-else {
-  route();
-}
+else loadMdStyles().then(() => route());

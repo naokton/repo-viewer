@@ -270,14 +270,15 @@ export function markLine(line) {
   n.nextElementSibling.classList.add('hl');
   return n;
 }
-const MD_HEADS = '#body .md :is(h1,h2,h3,h4,h5,h6)';
+/* the headings of the Markdown shown, inside its article's shadow root */
+const mdHeads = () => [...(main.querySelector('#body .md')?.shadowRoot?.querySelectorAll('h1,h2,h3,h4,h5,h6') || [])];
 /* the heading on the page for each outline item of a Markdown file, or null. The outline comes from the source,
    whose headings the page does not always show one for one (an HTML <h1> logo, a heading inside a quote or list,
    a translation), so when the counts differ, items are matched to headings of the same level and text, in order */
 let mdEls = null;
 const normHead = s => s.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 function mdHeadEls() {
-  const hs = [...main.querySelectorAll(MD_HEADS)];
+  const hs = mdHeads();
   if (mdEls && mdEls.items === OL && mdEls.n === hs.length && mdEls.first === hs[0]) return mdEls.els;
   let j = 0;
   const els =

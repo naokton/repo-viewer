@@ -1,0 +1,153 @@
+/* Repo Viewer: rendered Markdown, inside the shadow root of each <article class="md">. The app's own stylesheet
+   does not reach in here and these rules do not reach out; the theme's custom properties are inherited */
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+::selection {
+  background: color-mix(in srgb, var(--salient) 25%, transparent);
+}
+:focus-visible {
+  outline: 1px solid var(--salient);
+  outline-offset: 1px;
+}
+strong {
+  font-weight: 700;
+  color: var(--strong);
+}
+:host > *:first-child {
+  margin-top: 0;
+}
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--sans);
+  font-weight: 700;
+  color: var(--strong);
+  line-height: 1.25;
+  margin: 1.5em 0 0.5em;
+  text-wrap: balance;
+}
+h1 {
+  font-size: 26px;
+}
+h2 {
+  font-size: 21px;
+}
+h3 {
+  font-size: 18px;
+}
+h4 {
+  font-size: 16px;
+}
+a {
+  color: var(--salient);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+}
+a:hover {
+  text-decoration-color: currentColor;
+}
+img {
+  max-width: 100%;
+  height: auto;
+}
+hr {
+  border: 0;
+  border-top: 1px solid var(--subtle);
+}
+code {
+  font: 400 0.86em var(--code);
+  font-variant-ligatures: none;
+  background: var(--subtle);
+  padding: 0.1em 0.35em;
+  overflow-wrap: anywhere;
+}
+pre {
+  background: var(--hi);
+  border-left: 3px solid var(--subtle);
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.55;
+}
+pre code {
+  background: none;
+  padding: 0;
+  font-weight: 400;
+  overflow-wrap: normal;
+}
+blockquote {
+  margin: 1em 0;
+  padding: 0 14px;
+  border-left: 3px solid var(--salient);
+  color: var(--faded);
+}
+table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+  font-size: 14px;
+}
+th,
+td {
+  border-bottom: 1px solid var(--subtle);
+  padding: 5px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+th {
+  color: var(--strong);
+}
+.al {
+  display: block;
+  font: 700 12px var(--mono);
+  color: var(--salient);
+  margin-bottom: 2px;
+}
+blockquote[class^='al-'] {
+  color: var(--fg);
+}
+.al-warning,
+.al-caution {
+  border-color: var(--crit);
+}
+.al-warning .al,
+.al-caution .al {
+  color: var(--crit);
+}
+.mmd {
+  overflow-x: auto;
+  margin: 1.2em 0;
+  padding: 4px 0;
+  cursor: zoom-out;
+}
+.mmd svg {
+  display: block;
+  height: auto;
+  margin: 0 auto;
+}
+.mmd.fit {
+  cursor: zoom-in;
+}
+.mmd.fit svg {
+  max-width: 100%;
+}
+.mmd-err {
+  font: 12px var(--mono);
+  color: var(--crit);
+  margin-top: 1em;
+}
+.fm {
+  font-size: 12px;
+}
+.rimg {
+  display: inline-block;
+  font: 12px var(--mono);
+  padding: 0 6px;
+  background: var(--subtle);
+  color: var(--faded);
+}

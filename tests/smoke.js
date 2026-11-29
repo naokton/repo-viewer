@@ -12,6 +12,7 @@ const { zipSync, strToU8 } = require('../lib/fflate.js');
 const ROOT = path.resolve(__dirname, '..');
 const TYPES = {
   '.html': 'text/html',
+  '.css': 'text/css',
   '.js': 'text/javascript',
   '.json': 'application/json',
   '.webmanifest': 'application/manifest+json',
@@ -39,17 +40,39 @@ const DEMO = zip({
     '# Demo\n\nSee [the code](src/my%20dir/a%20b.js) and [the guide](//docs.example.com/guide).\n\n## constructor\n',
   'demo/src/my dir/a b.js': 'function foo(){}\n',
   'demo/z.txt': 'x\n',
-  'demo/docs/diagram.md': '# Diagram\n\n```mermaid\nflowchart LR\n  A --> B\n```\n',
+  // the second diagram tries to bring its own CSS
+  'demo/docs/diagram.md':
+    '# Diagram\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n' +
+    '```mermaid\n%%{init: {"themeCSS": "} body { display: none } x {"}}%%\nflowchart LR\n  C --> D\n```\n',
   'demo/lib/x.ex': 'defmodule X do\n  def hi, do: :ok\nend\n',
-  // Markdown that tries to restyle the app, post a form, trigger app actions and shadow app elements
-  'demo/docs/hostile.md':
-    '# Hostile\n\nText.\n\n<style>body{display:none}</style>\n<form action="https://evil.example/"><input name="k"></form>\n' +
-    '<button data-act="remove" data-id="demo">Delete demo</button>\n<input id="skey" value="attacker">\n' +
-    '<a href="https://evil.example/" style="position:fixed;inset:0;z-index:99999">cover</a>\n' +
-    '<div popover id="fake">Fake settings</div><button popovertarget="fake">Open</button>\n',
+  // Markdown that tries to restyle or cover the app, post a form, trigger app actions, shadow app elements,
+  // navigate the app, or load from another host
+  'demo/docs/hostile.md': [
+    '# Hostile',
+    'Text.',
+    '<style>body{display:none}</style>',
+    '<form action="https://evil.example/"><input name="k"></form>',
+    '<button data-act="remove" data-id="demo">Delete demo</button>',
+    '<input id="skey" value="attacker">',
+    '<a href="https://evil.example/" style="position:fixed;inset:0;z-index:99999">cover</a>',
+    '<div popover id="fake">Fake settings</div><button popovertarget="fake">Open</button>',
+    '<div class="ovl"><a href="https://evil.example/ovl">Session expired</a></div>',
+    '<aside class="toast">fake tree</aside>',
+    '<dialog open>fake dialog</dialog>',
+    '<span class="seg"><button data-v="x">seg</button></span>',
+    '<svg width="10" height="10" overflow="visible"><rect x="-5000" y="-5000" width="10000" height="10000"/></svg>',
+    '<map name="m"><area href="#lib" shape="default"></map>',
+    '<label for="skey">label</label>',
+    '<img srcset="https://evil.example/s.png 2x" src="https://evil.example/i.png" alt="i">',
+    '<picture><source srcset="https://evil.example/p.png"><img src="https://evil.example/p2.png" alt="p"></picture>',
+    '<video poster="https://evil.example/v.png"></video>',
+    '[bare](http:evil.example/bare) [mail](mailto:a@b.c) [js](javascript:alert(1)) [up](../README.md)',
+    '- [x] task',
+  ].join('\n\n'),
 });
 const OTHER = zip({ 'other/notes.md': '# Notes\n\nHello world.\n' });
 
+const evilRequests = [];
 const apiPaths = []; // GitHub API paths requested, still encoded
 const fileBody = url => (url.endsWith('app.js') ? 'const a = 1;' : '# Hi');
 async function mockApis(page) {
@@ -105,6 +128,20 @@ for (const src of [
     if (m.type() === 'error') errors.push(`console: ${m.text()} (after step ${passed})`);
   });
   page.on('pageerror', e => errors.push(`${e.message} (after step ${passed})`));
+  // requests to the host hostile Markdown names: "<type> <url> <referer or ->"
+  page.on('request', q => {
+    if (new URL(q.url()).hostname === 'evil.example')
+      evilRequests.push(`${q.resourceType()} ${q.url()} ${q.headers().referer || '-'}`);
+  });
+  await page.route('https://evil.example/**', r =>
+    r.fulfill({
+      contentType: 'image/png',
+      body: Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+        'base64',
+      ),
+    }),
+  );
   await mockApis(page);
   let passed = 0;
   const hash = () => decodeURIComponent(new URL(page.url()).hash);
@@ -125,7 +162,15 @@ for (const src of [
       () =>
         page.waitForFunction(
           ([w, c]) =>
-            decodeURIComponent(location.hash) === w && (!c || document.querySelector('main').textContent.includes(c)),
+            decodeURIComponent(location.hash) === w &&
+            (!c ||
+              // the page's text, including Markdown drawn in shadow roots
+              [...document.querySelectorAll('main *')]
+                .reduce(
+                  (t, e) => (e.shadowRoot ? t + ' ' + e.shadowRoot.textContent : t),
+                  document.querySelector('main').textContent,
+                )
+                .includes(c)),
           [want, contains],
         ),
       async () => `address ${hash()} (wanted ${want}), page "${(await text('main')).slice(0, 80)}"`,
@@ -143,6 +188,18 @@ for (const src of [
     await expect('first visit shows Welcome', '', 'Welcome to Repo Viewer');
     await importZip(DEMO, 'demo.zip');
     await expect('ZIP import opens its top folder', '#zip/demo/', '6 files');
+    await step("a folder's README is drawn in a styled shadow root", async () =>
+      assert.deepStrictEqual(
+        await page
+          .waitForFunction(() => {
+            const host = document.querySelector('#rd article.md'),
+              h = host?.shadowRoot?.querySelector('h1');
+            return h && [host.childNodes.length, h.textContent, getComputedStyle(h).fontSize];
+          })
+          .then(h => h.jsonValue()),
+        [0, 'Demo', '26px'],
+      ),
+    );
     await page.click('#main .list a[href$="/src/"]');
     await expect('folder link', '#zip/demo/src/', 'my dir');
     await page.click('#main .list a[href$="/my%20dir/"]');
@@ -159,10 +216,13 @@ for (const src of [
     await shows('the in-app Back button knows the file shown before', '#nb:not([disabled])');
     await step('a protocol-relative link stays external, and a heading named constructor gets its anchor', async () =>
       assert.deepStrictEqual(
-        await page.evaluate(() => [
-          document.querySelector('.md a[href="//docs.example.com/guide"]')?.target,
-          document.querySelector('.md h2')?.dataset.anchor,
-        ]),
+        await page.evaluate(() => {
+          const root = document.querySelector('#body .md').shadowRoot;
+          return [
+            root.querySelector('a[href="https://docs.example.com/guide"]')?.target,
+            root.querySelector('h2')?.dataset.anchor,
+          ];
+        }),
         ['_blank', 'constructor'],
       ),
     );
@@ -227,36 +287,91 @@ for (const src of [
 
     await go('#zip/demo/docs/diagram.md');
     await step('Mermaid loads on demand', () => page.waitForSelector('.md .mmd svg', { timeout: 15000 }));
+    await step('diagrams stay in the shadow root and cannot bring their own CSS', async () => {
+      await page.waitForFunction(
+        () => document.querySelector('#body .md').shadowRoot.querySelectorAll('.mmd svg').length === 2,
+        null,
+        {
+          timeout: 15000,
+        },
+      );
+      assert.deepStrictEqual(
+        await page.evaluate(() => ({
+          visible: getComputedStyle(document.body).display !== 'none',
+          lightSvgStyles: document.querySelectorAll('svg style').length,
+        })),
+        { visible: true, lightSvgStyles: 0 },
+      );
+    });
+    evilRequests.length = 0;
     await go('#zip/demo/docs/hostile.md');
     await page.waitForSelector('.md h1');
-    await step('hostile Markdown is neutralised', async () =>
-      assert.deepStrictEqual(
-        await page.evaluate(() => {
-          const md = document.querySelector('.md');
-          return {
-            style: !!md.querySelector('style'),
-            form: !!md.querySelector('form'),
-            dataAct: !!md.querySelector('[data-act]'),
-            rawId: !!md.querySelector('#skey'),
-            prefixedId: !!md.querySelector('#user-content-skey'),
-            visible: getComputedStyle(document.body).display !== 'none',
-            styleAttr: !!md.querySelector('[style]'),
-            popover: !!md.querySelector('[popover], [popovertarget]'),
-          };
-        }),
-        {
-          style: false,
-          form: false,
-          dataAct: false,
-          rawId: false,
-          prefixedId: true,
-          visible: true,
-          styleAttr: false,
-          popover: false,
-        },
-      ),
+    await page.waitForTimeout(300);
+    await step('hostile Markdown is neutralised', async () => {
+      const r = await page.evaluate(() => {
+        const host = document.querySelector('#body .md'),
+          root = host.shadowRoot,
+          all = [...root.querySelectorAll('*')],
+          box = host.getBoundingClientRect(),
+          TAGS = new Set(
+            'h1 h2 h3 h4 h5 h6 p br hr blockquote pre code em strong b i u del s ins sub sup kbd samp var mark abbr cite q small span div ul ol li dl dt dd table thead tbody tfoot tr th td caption figure figcaption a img details summary input'.split(
+              ' ',
+            ),
+          ),
+          ATTRS = new Set(
+            'href src alt title align valign width height colspan rowspan start type checked disabled open lang dir class data-anchor target rel loading referrerpolicy'.split(
+              ' ',
+            ),
+          );
+        const outside = [];
+        for (let x = 5; x < innerWidth; x += innerWidth / 12)
+          for (let y = 5; y < innerHeight; y += innerHeight / 12) {
+            const inBox = x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+            if (!inBox && document.elementFromPoint(x, y) === host) outside.push([x, y]);
+          }
+        return {
+          lightChildren: host.childNodes.length,
+          tags: [...new Set(all.map(e => e.localName).filter(t => !TAGS.has(t)))],
+          attrs: [...new Set(all.flatMap(e => [...e.attributes].map(a => a.name)).filter(n => !ATTRS.has(n)))],
+          classes: all
+            .map(e => e.getAttribute('class'))
+            .filter(c => c && !/^(language-[\w+#.-]+|al|al-\w+|fm|rimg)$/.test(c)),
+          links: [...root.querySelectorAll('a[href]')].map(a => [a.getAttribute('href'), a.target, a.rel]),
+          inputs: [...root.querySelectorAll('input')].map(i => i.type + (i.disabled ? ' disabled' : '')),
+          positioned: all.filter(e => getComputedStyle(e).position !== 'static').length,
+          topLayer: root.querySelectorAll(':modal, :popover-open').length,
+          outside,
+          visible: getComputedStyle(document.body).display !== 'none',
+        };
+      });
+      assert.deepStrictEqual(r, {
+        lightChildren: 0,
+        tags: [],
+        attrs: [],
+        classes: [],
+        links: [
+          ['https://evil.example/', '_blank', 'noopener noreferrer'],
+          ['https://evil.example/ovl', '_blank', 'noopener noreferrer'],
+          ['http://evil.example/bare', '_blank', 'noopener noreferrer'],
+          ['#zip/demo/README.md', '', ''],
+        ],
+        inputs: ['checkbox disabled'],
+        positioned: 0,
+        topLayer: 0,
+        outside: [],
+        visible: true,
+      });
+    });
+    await step('hostile Markdown loads only its plain https images, without a referrer', () =>
+      assert.deepStrictEqual(evilRequests.sort(), [
+        'image https://evil.example/i.png -',
+        'image https://evil.example/p2.png -',
+      ]),
     );
-    await page.click('.md button');
+    await page.mouse.click(200, 200);
+    await step('a click on hostile Markdown leaves the app where it was', async () =>
+      assert.strictEqual(hash(), '#zip/demo/docs/hostile.md'),
+    );
     await go('#lib');
     await expect('a README button cannot run app actions', '#lib', 'demo');
     await go('#zip/demo/lib/x.ex');
