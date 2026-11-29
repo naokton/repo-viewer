@@ -50,11 +50,13 @@ const DEMO = zip({
 });
 const OTHER = zip({ 'other/notes.md': '# Notes\n\nHello world.\n' });
 
+const apiPaths = []; // GitHub API paths requested, still encoded
 const fileBody = url => (url.endsWith('app.js') ? 'const a = 1;' : '# Hi');
 async function mockApis(page) {
   await page.route('https://api.github.com/**', r => {
     const u = new URL(r.request().url()),
       json = o => r.fulfill({ json: o });
+    apiPaths.push(u.pathname);
     if (/\/git\/trees\//.test(u.pathname))
       return json({
         tree: [
@@ -328,6 +330,25 @@ for (const src of [
     await page.click('#main button[data-act="remove"][data-id="other"]');
     await expect('Delete pressed twice removes the repository', '#lib', '2 repositories');
     assert(!(await page.$('#main button[data-id="other"]')), 'other is still listed');
+
+    await go('#gh/acme/tools@feature%2Fx/src/app.js');
+    await expect('a branch with "/" is offered whole', '#gh/acme/tools@feature/x/src/app.js', '@ feature/x');
+    await page.click('#ghgo');
+    await step('… opens that branch at the linked file, keeping its address', async () => {
+      await page.waitForFunction(
+        () =>
+          location.hash === '#gh/acme/tools@feature%2Fx/src/app.js' &&
+          document.querySelector('main').textContent.includes('const'),
+      );
+      assert(
+        apiPaths.some(p => p.endsWith('/commits/feature%2Fx')),
+        'branch feature/x was not asked for',
+      );
+    });
+    await go('#gh/acme/tools@feature%2Fx/README.md');
+    await expect('an address in a branch with "/"', '#gh/acme/tools@feature/x/README.md', 'Hi');
+    await go('#gh/acme/tools@a@b/README.md');
+    await expect('a branch with "@" is offered whole', '#gh/acme/tools@a@b/README.md', '@ a@b');
 
     assert.deepStrictEqual(errors, [], 'page errors');
     console.log(`ok: ${passed} steps passed`);

@@ -69,8 +69,11 @@ export function goTo(h) {
 /* a GitHub address for a repository that is not in the library: offer to open it from GitHub */
 function showGhOffer(L) {
   if (L.src !== 'gh') return false;
-  const [own, rb = ''] = L.s.split('/'),
-    [repo, br = ''] = rb.split('@'),
+  /* "<repo>@<branch>": a repository name has no "@", a branch may */
+  const [own, rb = ''] = L.segs,
+    at = rb.indexOf('@'),
+    repo = at < 0 ? rb : rb.slice(0, at),
+    br = at < 0 ? '' : rb.slice(at + 1),
     full = cleanFull(own + '/' + repo);
   if (!full) return false;
   libView();
