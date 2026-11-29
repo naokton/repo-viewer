@@ -1,5 +1,7 @@
 // Repo Viewer service worker: network first, cached copy when offline.
-const CACHE = 'rv-7c41e09b2d';
+// Every request checks with the server, so a new deploy shows up on the next load.
+// The Pages workflow puts the commit in the cache name, so each deploy gets a fresh offline copy.
+const CACHE = 'rv-dev';
 const SHELL = [
   './',
   'index.html',
@@ -26,6 +28,7 @@ const SHELL = [
   'app/layers.js',
   'app/diag.js',
   'app/start.js',
+  'app/build.js',
   'icons/icon-180.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -34,7 +37,7 @@ self.addEventListener('install', e => {
   e.waitUntil(
     caches
       .open(CACHE)
-      .then(c => c.addAll(SHELL))
+      .then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'no-cache' }))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -48,9 +51,10 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  /* no-store asks for the network only (build.json): no cached copy, none kept */
+  if (e.request.method !== 'GET' || u.origin !== location.origin || e.request.cache === 'no-store') return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })
       .then(r => {
         if (r.ok) {
           const c = r.clone();

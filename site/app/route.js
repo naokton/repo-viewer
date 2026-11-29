@@ -105,6 +105,7 @@ const ACTIONS = {
     toast('persist() → ' + r);
     b.closest('.diag').querySelector('pre').textContent = await diagText();
   },
+  reload: () => location.reload(),
 };
 main.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');

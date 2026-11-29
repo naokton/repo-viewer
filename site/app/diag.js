@@ -1,5 +1,5 @@
 // Repo Viewer: Storage diagnostics shown in the Library.
-import { $, IDB, LS, fmt } from './core.js';
+import { $, IDB, LS, buildName, fmt } from './core.js';
 import { REPOS } from './state.js';
 /* storage diagnostics markers: written on every load, read in Library */
 const DIAG_T0 = Date.now();
@@ -33,6 +33,7 @@ export async function diagText() {
     ln = (k, v) => L.push(k.padEnd(26) + String(v));
   const anc = [...(location.ancestorOrigins || [])],
     top = anc[anc.length - 1] || (document.referrer ? new URL(document.referrer).origin : '');
+  ln('build', buildName());
   ln('page origin', location.origin);
   ln('embedded in frame', window.self !== window.top ? 'yes' : 'no');
   ln('ancestor origins', anc.length ? anc.join(' > ') : top ? top + ' (referrer)' : 'unknown');

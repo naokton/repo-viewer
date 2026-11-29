@@ -401,9 +401,40 @@ for (const src of [
     await go('#zip/demo/lib/x.ex');
     await shows('an extra language loads on demand', '#main .hljs-keyword');
     await go('#lib');
-    await step('the Library shows the build ID', () =>
-      page.waitForFunction(() => /#[0-9a-f]{6}/.test(document.querySelector('.build')?.textContent || '')),
+    await step('a checkout shows the dev build', async () =>
+      assert.strictEqual(await text('.build'), 'Repo Viewer · dev'),
     );
+    // a deployed build: build.js as the Pages workflow writes it, and build.json naming another build
+    const stamp = sha => ({ sha: sha.repeat(40), date: '2026-01-02T03:04:05Z', repo: 'acme/viewer' });
+    let deployed = stamp('b');
+    await page.route('**/app/build.js', r =>
+      r.fulfill({ contentType: 'text/javascript', body: `export const BUILD = ${JSON.stringify(stamp('a'))};` }),
+    );
+    await page.route('**/build.json', r => r.fulfill({ json: deployed }));
+    await page.reload();
+    await step('the Library names the commit it runs and links to it', async () => {
+      await page.waitForSelector('.build a');
+      assert.match(await text('.build'), /^Repo Viewer · aaaaaaa · Jan 2, 2026/);
+      assert.strictEqual(
+        await page.getAttribute('.build a', 'href'),
+        'https://github.com/acme/viewer/commit/' + 'a'.repeat(40),
+      );
+    });
+    await step('another deployed build is offered', async () => {
+      await page.waitForSelector('.build [data-act=reload]');
+      assert.match(await text('.build'), /Build bbbbbbb is available Reload$/);
+    });
+    deployed = stamp('a');
+    const asked = page.waitForResponse('**/build.json');
+    await page.click('.build [data-act=reload]');
+    await step('after Reload, the same build is not offered again', async () => {
+      await asked;
+      await page.evaluate(() => new Promise(r => setTimeout(r))); // the answer is read
+      assert.strictEqual(await page.$('.build [data-act=reload]'), null);
+    });
+    await page.unroute('**/app/build.js');
+    await page.unroute('**/build.json');
+    await page.reload(); // back to the checkout's build, which asks for no build.json
 
     await go('#gh/demo/src');
     await expect('wrong prefix and missing slash are corrected', '#zip/demo/src/', 'my dir');

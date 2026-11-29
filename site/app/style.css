@@ -153,7 +153,8 @@ button:disabled,
   cursor: default;
 }
 /* links in running text: a note's link to GitHub, the path in the header, the recent files */
-.note a {
+.note a,
+.build a {
   color: var(--salient);
 }
 .note a:hover,
@@ -755,6 +756,15 @@ body.prose main {
   font-size: 11px;
   color: var(--faded);
   margin: 28px 0 0;
+}
+.build .bnew:not(:empty) {
+  display: block;
+  margin-top: 6px;
+  color: var(--strong);
+}
+.build button {
+  min-height: 24px;
+  margin-left: 4px;
 }
 
 /* ---- overlays: the search finder, the outline sheet and the repository sheet */
