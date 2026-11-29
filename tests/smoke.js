@@ -405,12 +405,12 @@ for (const src of [
       assert.strictEqual(await text('.build'), 'Repo Viewer · dev'),
     );
     // a deployed build: build.js as the Pages workflow writes it, and build.json naming another build
-    const stamp = sha => ({ sha: sha.repeat(40), date: '2026-01-02T03:04:05Z', repo: 'acme/viewer' }),
-      deployed = { json: stamp('b') };
+    const stamp = sha => ({ sha: sha.repeat(40), date: '2026-01-02T03:04:05Z', repo: 'acme/viewer' });
+    let deployed = stamp('b');
     await page.route('**/app/build.js', r =>
       r.fulfill({ contentType: 'text/javascript', body: `export const BUILD = ${JSON.stringify(stamp('a'))};` }),
     );
-    await page.route('**/build.json', r => r.fulfill({ json: deployed.json }));
+    await page.route('**/build.json', r => r.fulfill({ json: deployed }));
     await page.reload();
     await step('the Library names the commit it runs and links to it', async () => {
       await page.waitForSelector('.build a');
@@ -424,12 +424,12 @@ for (const src of [
       await page.waitForSelector('.build [data-act=reload]');
       assert.match(await text('.build'), /Build bbbbbbb is available Reload$/);
     });
-    deployed.json = stamp('a');
-    await page.evaluate(() => (window.oldPage = true));
+    deployed = stamp('a');
+    const asked = page.waitForResponse('**/build.json');
     await page.click('.build [data-act=reload]');
     await step('after Reload, the same build is not offered again', async () => {
-      await page.waitForFunction(() => !window.oldPage && document.querySelector('.build a'));
-      await page.waitForLoadState('networkidle'); // the new page has asked for build.json
+      await asked;
+      await page.evaluate(() => new Promise(r => setTimeout(r))); // the answer is read
       assert.strictEqual(await page.$('.build [data-act=reload]'), null);
     });
     await page.unroute('**/app/build.js');

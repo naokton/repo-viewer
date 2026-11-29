@@ -1,6 +1,6 @@
 // Repo Viewer: Routing: the address decides what is shown.
 import { closeLayers } from './layers.js';
-import { $, body, copy, esc, main, reloadBuild, toast } from './core.js';
+import { $, body, copy, esc, main, toast } from './core.js';
 import {
   NAV,
   R,
@@ -105,10 +105,7 @@ const ACTIONS = {
     toast('persist() → ' + r);
     b.closest('.diag').querySelector('pre').textContent = await diagText();
   },
-  reload: b => {
-    b.disabled = true;
-    reloadBuild();
-  },
+  reload: () => location.reload(),
 };
 main.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');

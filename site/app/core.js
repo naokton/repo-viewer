@@ -21,45 +21,27 @@ export const LS = {
   },
 };
 /* the build: the commit the Pages workflow deployed, from build.js ('dev' in a checkout) */
-export const buildName = () => (BUILD.sha === 'dev' ? 'dev' : BUILD.sha.slice(0, 7));
+export const buildName = () => BUILD.sha.slice(0, 7);
 /* the line at the foot of the Library: the commit, linked to GitHub, and when it was made */
-export function buildLine() {
-  const name = BUILD.repo
-    ? `<a href="https://github.com/${esc(BUILD.repo)}/commit/${esc(BUILD.sha)}" target="_blank" rel="noopener">${esc(buildName())}</a>`
-    : esc(buildName());
-  const date = BUILD.date
-    ? ' · ' + esc(new Date(BUILD.date).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }))
-    : '';
-  return `<p class="build">Repo Viewer · ${name}${date}<span class="bnew"></span></p>`;
-}
-/* build.json names the build deployed now; when it is another one, offer to reload. The service worker leaves
-   build.json alone, so offline this finds nothing rather than an old copy */
+export const buildLine = () =>
+  `<p class="build">Repo Viewer · ${
+    BUILD.repo
+      ? `<a href="https://github.com/${esc(BUILD.repo)}/commit/${esc(BUILD.sha)}" target="_blank" rel="noopener">${esc(buildName())}</a> · ${esc(new Date(BUILD.date).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }))}`
+      : 'dev'
+  }<span class="bnew"></span></p>`;
+/* build.json names the build deployed now; when it is another one, offer to reload. no-store keeps the service
+   worker out, so offline this finds nothing rather than an old copy */
 export async function paintBuild() {
-  if (BUILD.sha === 'dev') return;
-  let d = null;
-  try {
-    const r = await fetch('build.json', { cache: 'no-store' });
-    if (r.ok) d = await r.json();
-  } catch (e) {}
+  if (!BUILD.repo) return;
+  const d = await fetch('build.json', { cache: 'no-store' })
+    .then(r => (r.ok ? r.json() : null))
+    .catch(() => null);
   if (typeof d?.sha !== 'string' || d.sha === BUILD.sha) return;
   document
     .querySelectorAll('.build .bnew')
     .forEach(
       e => (e.innerHTML = `Build ${esc(d.sha.slice(0, 7))} is available <button data-act="reload">Reload</button>`),
     );
-}
-/* reload into the deployed build: fetch the page and every file it loaded from this site past the HTTP cache
-   (GitHub Pages lets browsers keep files for 10 minutes), so the reload cannot mix in old ones */
-export async function reloadBuild() {
-  const urls = new Set([
-    location.href.split('#')[0],
-    ...performance
-      .getEntriesByType('resource')
-      .map(e => e.name)
-      .filter(u => new URL(u).origin === location.origin),
-  ]);
-  await Promise.all([...urls].map(u => fetch(u, { cache: 'reload' }).catch(() => {})));
-  location.reload();
 }
 export const MODELS = [
   ['claude-haiku-5-5', 'Haiku 5.5'],

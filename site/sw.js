@@ -1,8 +1,7 @@
-// Repo Viewer service worker: network first, cached copy when offline.
+// Repo Viewer service worker: network first, cached copy when offline. Network requests revalidate with the
+// server (no-cache), so a deploy is seen at once rather than after GitHub Pages' 10-minute browser cache.
 // The Pages workflow puts the deployed commit in the cache name, so every deploy starts a fresh offline copy.
 const CACHE = 'rv-dev';
-/* names the deployed build; always asked of the network, never answered from the cache */
-const BUILD_JSON = new URL('build.json', location).pathname;
 const SHELL = [
   './',
   'index.html',
@@ -38,7 +37,7 @@ self.addEventListener('install', e => {
   e.waitUntil(
     caches
       .open(CACHE)
-      .then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))
+      .then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'no-cache' }))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -52,9 +51,10 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname === BUILD_JSON) return;
+  /* no-store asks for the network only (build.json): no cached copy, none kept */
+  if (e.request.method !== 'GET' || u.origin !== location.origin || e.request.cache === 'no-store') return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })
       .then(r => {
         if (r.ok) {
           const c = r.clone();
