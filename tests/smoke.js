@@ -1,6 +1,6 @@
 // Browser smoke test: routing, reloads, Back, ZIP and GitHub imports, translation.
 // Run from the repository root:  node tests/smoke.js
-// Needs Playwright with Chromium (npm i -g playwright && npx playwright install chromium).
+// Needs Playwright with Chromium (npm i -g playwright && npx playwright install --only-shell chromium).
 // GitHub and Anthropic are simulated, so no network access or keys are needed.
 const http = require('http'),
   fs = require('fs'),
