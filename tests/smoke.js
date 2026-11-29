@@ -35,7 +35,8 @@ const server = http.createServer((req, res) => {
 
 const zip = files => Buffer.from(zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8(v)]))));
 const DEMO = zip({
-  'demo/README.md': '# Demo\n\nSee [the code](src/my%20dir/a%20b.js).\n',
+  'demo/README.md':
+    '# Demo\n\nSee [the code](src/my%20dir/a%20b.js) and [the guide](//docs.example.com/guide).\n\n## constructor\n',
   'demo/src/my dir/a b.js': 'function foo(){}\n',
   'demo/z.txt': 'x\n',
   'demo/docs/diagram.md': '# Diagram\n\n```mermaid\nflowchart LR\n  A --> B\n```\n',
@@ -154,6 +155,15 @@ for (const src of [
     await expect('Back returns to the folder', '#zip/demo/src/my dir/', 'a b.js');
     await go('#zip/demo/README.md');
     await shows('the in-app Back button knows the file shown before', '#nb:not([disabled])');
+    await step('a protocol-relative link stays external, and a heading named constructor gets its anchor', async () =>
+      assert.deepStrictEqual(
+        await page.evaluate(() => [
+          document.querySelector('.md a[href="//docs.example.com/guide"]')?.target,
+          document.querySelector('.md h2')?.dataset.anchor,
+        ]),
+        ['_blank', 'constructor'],
+      ),
+    );
     await page.click('.md a[href$="a%20b.js"]');
     await expect('relative Markdown link', '#zip/demo/src/my dir/a b.js', 'function');
 
@@ -269,6 +279,30 @@ for (const src of [
     await expect('GitHub address case is corrected', '#gh/acme/tools/src/', 'app.js');
     await go('#gh/acme/tools@dev/README.md');
     await expect('unknown branch shows the offer', '#gh/acme/tools@dev/README.md', '@ dev');
+    await go('#lib');
+    await page.click('#main button[data-act="update"][data-id="acme/tools"]');
+    await step('Update in the Library checks GitHub again', () =>
+      page.waitForFunction(() => document.querySelector('#toast').textContent === 'Already up to date'),
+    );
+    await go('#gh/acme/tools/');
+    await page.click('#gedit');
+    await step('a GitHub entry cannot be updated into another repository', async () => {
+      await page.waitForSelector('#addsheet #own');
+      assert(await page.$eval('#own', e => e.readOnly), 'the Repository field is editable');
+      await page.evaluate(() => {
+        document.querySelector('#own').value = 'acme/other';
+        document.querySelector('#ghopen').click();
+      });
+      await page.waitForFunction(() => document.querySelector('#impst').textContent.includes('This entry is'));
+    });
+    await page.click('#ax');
+    await go('#lib');
+    await page.click('#addbtn');
+    await page.fill('#own', 'github.com/Acme/Tools');
+    await step('a URL without https:// names its repository', async () =>
+      assert.strictEqual(await page.getAttribute('#dl', 'href'), 'https://github.com/Acme/Tools/archive/HEAD.zip'),
+    );
+    await page.click('#ax');
 
     await page.evaluate(() => localStorage.setItem('gv-sec-anthropic', 'sk-ant-test'));
     await go('#lib');

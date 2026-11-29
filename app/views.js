@@ -114,7 +114,8 @@ export function renderMd(el, text, path) {
     p.closest('blockquote').classList.add('al-' + m[1].toLowerCase());
   });
   const dir = parent(path),
-    seen = {},
+    /* no prototype, so a heading named "constructor" or "toString" is not taken as seen */
+    seen = Object.create(null),
     newTab = a => {
       a.target = '_blank';
       a.rel = 'noopener';
@@ -131,7 +132,8 @@ export function renderMd(el, text, path) {
   });
   el.querySelectorAll('a[href]').forEach(a => {
     const href = a.getAttribute('href');
-    if (/^https?:/i.test(href)) {
+    /* absolute, including protocol-relative "//host/…" */
+    if (/^(https?:)?\/\//i.test(href)) {
       newTab(a);
       return;
     }
