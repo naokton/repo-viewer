@@ -495,6 +495,7 @@ body.prose main {
   color: var(--fg);
   padding: 6px 0 0;
   max-width: var(--prose-w);
+  overflow-wrap: break-word; /* a long word or URL wraps rather than being cut off at the edge */
 }
 .md.orig {
   opacity: 0.5;

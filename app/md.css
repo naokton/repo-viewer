@@ -11,6 +11,7 @@
   outline: 1px solid var(--salient);
   outline-offset: 1px;
 }
+b,
 strong {
   font-weight: 700;
   color: var(--strong);

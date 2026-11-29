@@ -168,27 +168,34 @@ const MD_PURIFY = {
   ],
   ALLOW_DATA_ATTR: false,
   ALLOW_ARIA_ATTR: false,
-  ALLOW_UNKNOWN_PROTOCOLS: false,
+  /* ids and names only become anchors inside the shadow root, which takes no part in named access, so one called
+     "reset" or "title" is kept rather than dropped */
+  SANITIZE_DOM: false,
   RETURN_DOM_FRAGMENT: true,
 };
-/* the stylesheets of a shadow root: Markdown and syntax colours, loaded once before the first page */
+/* the stylesheets of a shadow root: Markdown and syntax colours. Loaded once at start-up, which waits for them at
+   most 3 s; Markdown drawn before they arrive gets them when they do, and a sheet that fails is left out */
 let mdSheets = [];
-export async function loadMdStyles() {
-  try {
-    mdSheets = await Promise.all(
-      ['app/md.css', 'app/hl.css'].map(async u => {
-        const r = await fetch(u);
-        if (!r.ok) throw Error(u);
-        const sh = new CSSStyleSheet();
-        sh.replaceSync(await r.text());
-        return sh;
-      }),
-    );
-  } catch (e) {}
+export function loadMdStyles() {
+  const load = Promise.allSettled(
+    ['app/md.css', 'app/hl.css'].map(async u => {
+      const r = await fetch(u);
+      if (!r.ok) throw Error(u);
+      const sh = new CSSStyleSheet();
+      sh.replaceSync(await r.text());
+      return sh;
+    }),
+  ).then(rs => {
+    mdSheets = rs.filter(r => r.status === 'fulfilled').map(r => r.value);
+    for (const a of document.querySelectorAll('article.md'))
+      if (a.shadowRoot) a.shadowRoot.adoptedStyleSheets = mdSheets;
+  });
+  return Promise.race([load, new Promise(r => setTimeout(r, 3000))]);
 }
-/* a URL in Markdown at dir: a file or folder of the repository { path }, a web page { web }, or null for anything
-   else (javascript:, data:, a custom scheme, unparsable). The repository is a made-up origin, so the browser's own
-   URL parser decides what is relative: "//host", "https:host" and "\\host" all name another host */
+/* a URL in Markdown at dir: a file or folder of the repository { path }, a web page { web }, an e-mail address or
+   phone number { mail }, or null for anything else (javascript:, data:, a custom scheme, unparsable). The repository
+   is a made-up https origin, so the browser's own URL parser decides what is relative: "//host", "http:host" and
+   "\\host" name another host, while "https:x" is a path in the repository, as it would be on the page */
 const REPO = 'https://repo.invalid';
 function classify(raw, dir) {
   let u;
@@ -202,6 +209,7 @@ function classify(raw, dir) {
       path: u.pathname.slice(1).split('/').map(decUri).join('/').replace(/\/+$/, ''),
     };
   if (u.protocol === 'https:' || u.protocol === 'http:') return { web: u.href };
+  if (u.protocol === 'mailto:' || u.protocol === 'tel:') return { mail: u.href };
   return null;
 }
 const MD_HEADS = 'h1,h2,h3,h4,h5,h6';
@@ -255,6 +263,8 @@ export function renderMd(el, text, path) {
       .replace(/\s/g, '-');
     if (s in seen) s += '-' + ++seen[s];
     else seen[s] = 0;
+    /* a heading's own id stays an anchor too */
+    if (h.dataset.anchor && h.dataset.anchor !== s) h.dataset.id = h.dataset.anchor;
     h.dataset.anchor = s;
   });
   for (const a of frag.querySelectorAll('a')) {
@@ -266,7 +276,7 @@ export function renderMd(el, text, path) {
       a.addEventListener('click', e => {
         e.preventDefault();
         const k = decUri(href.slice(1)).toLowerCase(),
-          t = [...root.querySelectorAll('[data-anchor]')].find(h => h.dataset.anchor === k);
+          t = [...root.querySelectorAll('[data-anchor]')].find(h => h.dataset.anchor === k || h.dataset.id === k);
         t && t.scrollIntoView({ behavior: 'smooth' });
       });
       continue;
@@ -277,6 +287,11 @@ export function renderMd(el, text, path) {
       a.href = c.web;
       a.target = '_blank';
       a.rel = 'noopener noreferrer';
+      continue;
+    }
+    if (c.mail) {
+      a.href = c.mail;
+      a.rel = 'noreferrer';
       continue;
     }
     const f = RD.byPath.get(c.path);
@@ -395,6 +410,23 @@ function fitBox(sv) {
     sv.setAttribute('width', vb[2]);
   } catch (e) {}
 }
+/* a diagram's links ("click A href …"): a web page opens in a new tab, anything else is no link at all, so a diagram
+   can neither navigate the app nor move it to another of its addresses */
+const XLINK = 'http://www.w3.org/1999/xlink';
+function safeLinks(d) {
+  for (const a of d.querySelectorAll('a')) {
+    const raw = a.getAttribute('href') ?? a.getAttributeNS(XLINK, 'href'),
+      c = raw == null ? null : classify(raw, '');
+    a.removeAttribute('href');
+    a.removeAttributeNS(XLINK, 'href');
+    a.removeAttribute('target');
+    if (c && c.web) {
+      a.setAttribute('href', c.web);
+      a.setAttribute('target', '_blank');
+      a.setAttribute('rel', 'noopener noreferrer');
+    }
+  }
+}
 async function renderMermaid(el) {
   const blocks = [...el.querySelectorAll('pre>code.language-mermaid')];
   if (!blocks.length) return;
@@ -429,10 +461,10 @@ async function renderMermaid(el) {
       'theme',
       'themeCSS',
       'themeVariables',
-      'darkMode',
       'fontFamily',
       'altFontFamily',
       'htmlLabels',
+      'dompurifyConfig',
     ],
     theme: 'base',
     htmlLabels: false,
@@ -502,6 +534,7 @@ async function renderMermaid(el) {
     d.className = 'mmd fit';
     d.title = 'Tap to zoom';
     d.innerHTML = svg;
+    safeLinks(d);
     const sv = d.querySelector('svg');
     mmdSrc.set(d, src);
     d.addEventListener('click', () => d.classList.toggle('fit'));

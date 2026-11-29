@@ -40,10 +40,11 @@ const DEMO = zip({
     '# Demo\n\nSee [the code](src/my%20dir/a%20b.js) and [the guide](//docs.example.com/guide).\n\n## constructor\n',
   'demo/src/my dir/a b.js': 'function foo(){}\n',
   'demo/z.txt': 'x\n',
-  // the second diagram tries to bring its own CSS
+  // the second diagram tries to bring its own CSS, navigate the app tab and move the app to another address
   'demo/docs/diagram.md':
     '# Diagram\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n' +
-    '```mermaid\n%%{init: {"themeCSS": "} body { display: none } x {"}}%%\nflowchart LR\n  C --> D\n```\n',
+    '```mermaid\n%%{init: {"themeCSS": "} body { display: none } x {"}}%%\nflowchart LR\n  C --> D\n' +
+    '  click C "https://evil.example/navC"\n  click D href "#lib" _self\n```\n',
   'demo/lib/x.ex': 'defmodule X do\n  def hi, do: :ok\nend\n',
   // Markdown that tries to restyle or cover the app, post a form, trigger app actions, shadow app elements,
   // navigate the app, or load from another host
@@ -68,6 +69,8 @@ const DEMO = zip({
     '<video poster="https://evil.example/v.png"></video>',
     '[bare](http:evil.example/bare) [mail](mailto:a@b.c) [js](javascript:alert(1)) [up](../README.md)',
     '- [x] task',
+    '<a name="reset"></a>Reset',
+    '<h2 id="custom-id">Custom</h2>',
   ].join('\n\n'),
 });
 const OTHER = zip({ 'other/notes.md': '# Notes\n\nHello world.\n' });
@@ -303,6 +306,23 @@ for (const src of [
         { visible: true, lightSvgStyles: 0 },
       );
     });
+    await step("a diagram's links open web pages in a new tab and cannot move the app", async () => {
+      assert.deepStrictEqual(
+        await page.evaluate(() =>
+          [...document.querySelector('#body .md').shadowRoot.querySelectorAll('.mmd a')].map(a => [
+            a.getAttribute('href'),
+            a.getAttribute('target'),
+            a.getAttributeNS('http://www.w3.org/1999/xlink', 'href'),
+          ]),
+        ),
+        [
+          ['https://evil.example/navC', '_blank', null],
+          [null, null, null],
+        ],
+      );
+      await page.click('.md .mmd a >> nth=1');
+      assert.strictEqual(hash(), '#zip/demo/docs/diagram.md');
+    });
     evilRequests.length = 0;
     await go('#zip/demo/docs/hostile.md');
     await page.waitForSelector('.md h1');
@@ -319,7 +339,7 @@ for (const src of [
             ),
           ),
           ATTRS = new Set(
-            'href src alt title align valign width height colspan rowspan start type checked disabled open lang dir class data-anchor target rel loading referrerpolicy'.split(
+            'href src alt title align valign width height colspan rowspan start type checked disabled open lang dir class data-anchor data-id target rel loading referrerpolicy'.split(
               ' ',
             ),
           );
@@ -338,6 +358,7 @@ for (const src of [
             .filter(c => c && !/^(language-[\w+#.-]+|al|al-\w+|fm|rimg)$/.test(c)),
           links: [...root.querySelectorAll('a[href]')].map(a => [a.getAttribute('href'), a.target, a.rel]),
           inputs: [...root.querySelectorAll('input')].map(i => i.type + (i.disabled ? ' disabled' : '')),
+          anchors: [root.querySelector('a[data-anchor]')?.dataset.anchor, root.querySelector('h2')?.dataset.id],
           positioned: all.filter(e => getComputedStyle(e).position !== 'static').length,
           topLayer: root.querySelectorAll(':modal, :popover-open').length,
           outside,
@@ -353,9 +374,11 @@ for (const src of [
           ['https://evil.example/', '_blank', 'noopener noreferrer'],
           ['https://evil.example/ovl', '_blank', 'noopener noreferrer'],
           ['http://evil.example/bare', '_blank', 'noopener noreferrer'],
+          ['mailto:a@b.c', '', 'noreferrer'],
           ['#zip/demo/README.md', '', ''],
         ],
         inputs: ['checkbox disabled'],
+        anchors: ['reset', 'custom-id'],
         positioned: 0,
         topLayer: 0,
         outside: [],
