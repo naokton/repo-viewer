@@ -1,4 +1,4 @@
-// Repo Viewer: Overlays (search, outline sheet, add and settings sheet, definition popup) on one stack.
+// Overlays (search, outline sheet, add and settings sheet, definition popup) on one stack.
 /* open overlays, the topmost last */
 const stack = [];
 /* show el on top; onClose runs when it closes, however that happens */

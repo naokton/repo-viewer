@@ -1,4 +1,4 @@
-// Repo Viewer: Shared helpers, preferences, theme, keys and on-device storage. Imports only the build stamp.
+// Shared helpers, preferences, theme, keys and on-device storage. Imports only the build stamp.
 import { BUILD } from './build.js';
 export const $ = s => document.querySelector(s),
   main = $('#main'),

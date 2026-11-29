@@ -1,4 +1,4 @@
-// Repo Viewer: Go to definition, outline column.
+// Go to definition, outline column.
 import { closeLayer, openLayer } from './layers.js';
 import { $, MD_HEADS, body, esc, main, parent, prefs, resolve, savePrefs, tick } from './core.js';
 import { isMd } from './types.js';

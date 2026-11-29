@@ -1,4 +1,4 @@
-// Repo Viewer: Anthropic Messages API (user's own key, called directly from the browser).
+// Anthropic Messages API (user's own key, called directly from the browser).
 import { SECRETS } from './core.js';
 const apiMsg = t => {
   try {

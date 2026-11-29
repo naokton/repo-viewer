@@ -1,4 +1,4 @@
-// Repo Viewer service worker: network first, cached copy when offline.
+// Network first, cached copy when offline.
 // Every request checks with the server, so a new deploy shows up on the next load.
 // The Pages workflow puts the commit in the cache name, so each deploy gets a fresh offline copy.
 const CACHE = 'rv-dev';

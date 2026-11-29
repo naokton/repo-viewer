@@ -1,4 +1,4 @@
-// Repo Viewer: Storage diagnostics shown in the Library.
+// Storage diagnostics shown in the Library.
 import { $, IDB, LS, buildName, fmt } from './core.js';
 import { REPOS } from './state.js';
 /* storage diagnostics markers: written on every load, read in Library */

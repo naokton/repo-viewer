@@ -1,4 +1,4 @@
-// Repo Viewer: Routing: the address decides what is shown.
+// Routing: the address decides what is shown.
 import { closeLayers } from './layers.js';
 import { $, body, copy, esc, main, toast } from './core.js';
 import {

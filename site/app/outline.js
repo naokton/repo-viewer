@@ -1,4 +1,4 @@
-// Repo Viewer: Language families (outline rules, comments, symbols) and outline extraction.
+// Language families (outline rules, comments, symbols) and outline extraction.
 import { extOf, splitFm } from './core.js';
 import { NAMED, isMd } from './types.js';
 /* one entry per language family:

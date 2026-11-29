@@ -1,4 +1,4 @@
-// Repo Viewer: Search: file names and contents.
+// Search: file names and contents.
 import { closeLayer, openLayer } from './layers.js';
 import { $, body, esc, extOf, parent, tick } from './core.js';
 import { R, RD, cur, fH } from './state.js';
