@@ -45,6 +45,8 @@
 :root[data-user-theme='dark'] {
   color-scheme: dark;
 }
+
+/* ---- base */
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -66,6 +68,13 @@ body {
 ::selection {
   background: color-mix(in srgb, var(--salient) 25%, transparent);
 }
+::highlight(defword) {
+  background-color: color-mix(in srgb, var(--salient) 25%, transparent);
+}
+:focus-visible {
+  outline: 1px solid var(--salient);
+  outline-offset: 1px;
+}
 a {
   color: var(--salient);
   text-decoration: none;
@@ -73,16 +82,25 @@ a {
 a:hover {
   text-decoration: underline;
 }
+b,
+strong {
+  font-weight: 700;
+  color: var(--strong);
+}
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+summary {
+  cursor: pointer;
+  color: var(--faded);
+}
 button,
 select,
 input {
   font: inherit;
   color: inherit;
-}
-b,
-strong {
-  font-weight: 700;
-  color: var(--strong);
 }
 button {
   min-height: 30px;
@@ -96,13 +114,17 @@ button {
 button:hover {
   background: color-mix(in srgb, var(--faded) 35%, var(--subtle));
 }
-button[aria-pressed='true'] {
-  background: var(--salient);
-  color: var(--bg);
+svg.ic {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  color: var(--faded);
 }
-:focus-visible {
-  outline: 1px solid var(--salient);
-  outline-offset: 1px;
+svg.dirc {
+  color: var(--salient);
 }
 .vh {
   position: absolute;
@@ -112,54 +134,121 @@ button[aria-pressed='true'] {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* ---- shared patterns */
+/* pressed and primary controls: filled with the salient colour */
+button[aria-pressed='true'],
+.tools button[aria-pressed='true'],
+.btn.pri,
+#trgo,
+.frow label {
+  background: var(--salient);
+  color: var(--bg);
+}
+.tools button[aria-pressed='true'],
+.btn.pri,
+#trgo,
+.frow label {
+  font-weight: 700;
+}
+/* links that work as controls: text colour, and no underline under the pointer */
+.bar .nav,
+#where a,
+.tree a,
+.tools a,
+.chips a,
+.list a,
+#res a,
+.btn {
+  color: var(--fg);
+}
+.nav:hover,
+#rname:hover,
+.tools a:hover,
+.list a:hover,
+#res a:hover,
+.btn:hover {
+  text-decoration: none;
+}
+/* rows of a list, under the pointer */
+.tree a:hover,
+.tree button:hover,
+.list a:hover,
+.oll button:hover,
+.pop .pl button:hover {
+  background: var(--hi);
+}
+/* one line, cut with an ellipsis */
+#rname,
+.tree span,
+.chips a,
+.list .nm,
+.oll .onm,
+.pop .ph code,
+.pop .pl .pp,
+#res small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* text fields */
+.txt,
+.frow input,
+.olq {
+  border: 0;
+  background: var(--hi);
+  font: 400 16px var(--mono);
+  padding: 0 10px;
+}
+.txt:focus,
+.frow input:focus,
+.olq:focus {
+  outline: 0;
+  border-color: var(--salient);
+}
+/* the kind of a symbol, before its name */
+.ok {
+  flex: none;
+  font-size: 10.5px;
+  color: var(--salient);
+  min-width: 2.2em;
+}
+/* rows that scroll sideways without a scroll bar */
+#where,
+.tools {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#where::-webkit-scrollbar,
+.tools::-webkit-scrollbar {
+  display: none;
+}
+
+/* ---- header line */
 .bar {
   position: sticky;
   top: 0;
   z-index: 30;
   height: var(--H);
   display: flex;
-  align-items: stretch;
   background: var(--subtle);
   font: 400 13px / var(--H) var(--mono);
   white-space: nowrap;
 }
 .bar button {
-  min-height: 0;
-  height: var(--H);
   background: none;
-  padding: 0 10px;
 }
-.bar button:hover {
-  background: color-mix(in srgb, var(--faded) 30%, transparent);
-}
+.bar button:hover,
 .bar a.nav:hover {
-  text-decoration: none;
   background: color-mix(in srgb, var(--faded) 30%, transparent);
-}
-.bar .hsep {
-  color: var(--faded);
-  padding: 0 0 0 2px;
-  display: flex;
-  align-items: center;
-}
-body.lib .bar .hsep,
-body.lib #rname {
-  display: none;
-}
-body.lib #hm {
-  color: var(--salient);
 }
 .bar .nav {
   display: flex;
   align-items: center;
-  justify-content: center;
   padding: 0 7px;
-  line-height: 0;
-  color: var(--fg);
 }
 .bar .nav svg.ic {
-  display: block;
-  color: currentColor;
+  color: inherit;
   width: 16px;
   height: 16px;
 }
@@ -169,59 +258,53 @@ body.lib #hm {
   cursor: default;
   background: none;
 }
-#tb:disabled {
-  opacity: 0.5;
-  cursor: default;
+.bar .hsep {
+  color: var(--faded);
+  padding: 0 0 0 2px;
+}
+body.lib .hsep,
+body.lib #rname {
+  display: none;
+}
+body.lib #hm {
+  color: var(--salient);
 }
 #tb {
   background: var(--faded);
   color: var(--bg);
   font-weight: 700;
   padding: 0 11px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
 }
 #tb:hover {
   background: var(--salient);
 }
+#tb:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 #rname {
   flex: 0 1 auto;
   max-width: 40%;
-  overflow: hidden;
-  text-overflow: ellipsis;
   font-weight: 700;
   color: var(--strong);
   padding: 0 0 0 6px;
 }
 #rname:hover {
-  text-decoration: none;
   color: var(--salient);
 }
 #where {
   flex: 1;
   display: flex;
   align-items: center;
-  gap: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
   color: var(--faded);
   padding-right: 6px;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px);
   mask-image: linear-gradient(90deg, transparent, #000 12px);
-}
-#where::-webkit-scrollbar {
-  display: none;
 }
 #where > * {
   flex: none;
 }
 #where .sep {
   padding: 0 5px;
-  color: var(--faded);
-}
-#where a {
-  color: var(--fg);
 }
 #where .cur {
   font-weight: 700;
@@ -230,6 +313,8 @@ body.lib #hm {
 #sb {
   padding: 0 9px;
 }
+
+/* ---- sidebar: a drawer below 900px, a column from 900px */
 aside {
   position: fixed;
   z-index: 40;
@@ -283,14 +368,12 @@ body.nav .scrim {
     display: none;
   }
 }
+
+/* ---- file tree */
 .tree {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   font-size: 13px;
 }
 .tree ul {
-  list-style: none;
   margin: 0 0 0 13px;
   padding: 0 0 0 8px;
   border-left: 1px solid var(--subtle);
@@ -305,14 +388,12 @@ body.nav .scrim {
   padding: 0 10px;
   background: none;
   text-align: left;
-  color: var(--fg);
   white-space: nowrap;
   overflow: hidden;
   text-decoration: none;
 }
 .tree .dr {
   display: flex;
-  align-items: stretch;
 }
 .tree .dr > a {
   flex: 1;
@@ -331,10 +412,6 @@ body.nav .scrim {
 .tree .dr.on > .tg:hover {
   background: none;
 }
-.tree a:hover,
-.tree button:hover {
-  background: var(--hi);
-}
 /* after :hover, so the file shown keeps its background under the pointer */
 .tree .dr.on,
 .tree a.on {
@@ -346,22 +423,8 @@ body.nav .scrim {
   color: var(--strong);
   font-weight: 700;
 }
-.tree span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-svg.ic {
-  width: 14px;
-  height: 14px;
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.5;
-  color: var(--faded);
-}
-svg.dirc {
-  color: var(--salient);
-}
+
+/* ---- main column */
 main {
   padding: 10px var(--pad) 60px;
   max-width: 1100px;
@@ -370,6 +433,40 @@ main {
 }
 body.prose main {
   max-width: calc(var(--prose-w) + 2 * var(--pad));
+}
+.meta {
+  color: var(--faded);
+  font-size: 12.5px;
+  margin-bottom: 8px;
+}
+.meta.dm {
+  margin-top: 2px;
+}
+
+/* ---- file tools: the row of buttons above a file */
+.tools {
+  display: flex;
+  gap: 1px;
+  margin: 2px 0 10px;
+  font-size: 12.5px;
+}
+.tools a,
+.tools button {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: 28px;
+  padding: 0 10px;
+  background: var(--subtle);
+}
+.tools a:hover {
+  background: color-mix(in srgb, var(--faded) 35%, var(--subtle));
+}
+.tools button:disabled {
+  background: var(--hi);
+  color: var(--faded);
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 .tools .tm {
   margin-left: auto;
@@ -380,47 +477,14 @@ body.prose main {
   font-size: 12px;
   white-space: nowrap;
 }
-.meta.dm {
-  margin: 2px 0 8px;
-}
-.tools {
-  display: flex;
-  gap: 1px;
-  margin: 2px 0 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  font-size: 12.5px;
-}
-.tools::-webkit-scrollbar {
-  display: none;
-}
-.tools a,
-.tools button {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  min-height: 28px;
-  padding: 0 10px;
-  background: var(--subtle);
-  color: var(--fg);
-}
-.tools button[aria-pressed='true'] {
-  background: var(--salient);
-  color: var(--bg);
-  font-weight: 700;
-}
-.tools button:disabled {
-  background: var(--hi);
-  color: var(--faded);
-  opacity: 0.55;
-  cursor: not-allowed;
-}
 .seg {
   display: inline-flex;
   gap: 1px;
   flex: none;
   margin-right: 8px;
 }
+
+/* ---- translation bar */
 .trbar {
   display: flex;
   align-items: center;
@@ -439,8 +503,17 @@ body.prose main {
   border: 0;
   background: var(--subtle);
   padding: 0 6px;
-  font: inherit;
+}
+#trgo {
+  min-height: 28px;
+}
+#trgo.sec {
+  background: var(--subtle);
   color: var(--fg);
+  font-weight: 400;
+}
+#trs {
+  color: var(--faded);
 }
 #trs.busy {
   display: inline-flex;
@@ -463,236 +536,8 @@ body.prose main {
     transform: rotate(360deg);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  #trs.busy::before {
-    animation-duration: 2.4s;
-  }
-  aside {
-    transition: none;
-  }
-}
-#trgo {
-  min-height: 28px;
-  background: var(--salient);
-  color: var(--bg);
-  font-weight: 700;
-}
-#trgo.sec {
-  background: var(--subtle);
-  color: var(--fg);
-  font-weight: 400;
-}
-#trs {
-  color: var(--faded);
-}
-/* the box of rendered Markdown, whose content is drawn in its shadow root (app/md.css). It contains everything drawn
-   inside: nothing can be positioned or painted outside it, or stack above the app */
-.md {
-  display: block;
-  contain: layout paint;
-  isolation: isolate;
-  font: 400 16px/1.75 var(--sans);
-  color: var(--fg);
-  padding: 6px 0 0;
-  max-width: var(--prose-w);
-  overflow-wrap: break-word; /* a long word or URL wraps rather than being cut off at the edge */
-}
-.md.orig {
-  opacity: 0.5;
-}
-.md.alt {
-  opacity: 0.75;
-}
-.tools a:hover {
-  text-decoration: none;
-  background: color-mix(in srgb, var(--faded) 35%, var(--subtle));
-}
-.meta {
-  color: var(--faded);
-  font-size: 12.5px;
-  margin-bottom: 8px;
-}
-.card {
-  padding: 4px 0 8px;
-}
-.card h1 {
-  font: 700 22px/1.2 var(--mono);
-  color: var(--strong);
-  margin: 4px 0 8px;
-}
-.card p {
-  max-width: 62ch;
-}
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin: 4px 0 8px;
-}
-.chips a {
-  font-size: 12.5px;
-  padding: 2px 8px;
-  background: var(--hi);
-  border: 1px solid var(--subtle);
-  color: var(--fg);
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.rdh {
-  font-size: 12px;
-  color: var(--faded);
-  margin: 12px 0 4px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.list {
-  list-style: none;
-  margin: 0 0 18px;
-  padding: 0;
-  border-top: 1px solid var(--subtle);
-}
-.list li {
-  display: flex;
-  align-items: center;
-  border-bottom: 1px solid var(--subtle);
-}
-.list a {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 36px;
-  padding: 0 6px;
-  color: var(--fg);
-}
-.list a:hover {
-  background: var(--hi);
-  text-decoration: none;
-}
-.list .nm {
-  flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.list .sz {
-  font-size: 12px;
-  color: var(--faded);
-  white-space: nowrap;
-}
-.list li > button {
-  margin-right: 4px;
-}
-.field {
-  display: grid;
-  gap: 4px;
-  margin: 12px 0;
-}
-.field label {
-  font-weight: 700;
-  color: var(--strong);
-  font-size: 13px;
-}
-.two {
-  display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 6px;
-}
-.txt {
-  width: 100%;
-  min-height: 40px;
-  font: 400 16px var(--mono);
-  padding: 0 10px;
-  border: 0;
-  border-bottom: 1px solid var(--faded);
-  background: var(--hi);
-}
-.txt:focus {
-  border-color: var(--salient);
-  outline: 0;
-}
-.acts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  margin-top: 14px;
-}
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0 14px;
-  background: var(--subtle);
-  color: var(--fg);
-  font-weight: 400;
-  cursor: pointer;
-}
-.btn:hover {
-  text-decoration: none;
-}
-.btn.pri {
-  background: var(--salient);
-  color: var(--bg);
-  font-weight: 700;
-}
-.btn[aria-disabled='true'] {
-  opacity: 0.45;
-  pointer-events: none;
-}
-.hint {
-  font-size: 12.5px;
-  color: var(--faded);
-}
-/* .field .chk outranks .field label, which styles the field's heading label */
-.field .chk {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 400;
-  color: var(--fg);
-}
-.chk input {
-  width: 18px;
-  height: 18px;
-}
-.zipalt {
-  margin-top: 18px;
-}
-.zipalt summary {
-  cursor: pointer;
-  color: var(--faded);
-  font-size: 13px;
-}
-.diag {
-  margin-top: 28px;
-  font-size: 12.5px;
-}
-.diag summary {
-  cursor: pointer;
-  color: var(--faded);
-}
-.diag pre {
-  margin: 10px 0 0;
-  padding: 10px 12px;
-  background: var(--hi);
-  font: 400 12px/1.6 var(--code);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.diag .acts {
-  margin-top: 10px;
-}
-.build {
-  font-size: 11.5px;
-  color: var(--faded);
-  margin: 28px 0 0;
-}
+
+/* ---- code view */
 .code {
   overflow-x: auto;
   border-top: 1px solid var(--subtle);
@@ -727,9 +572,6 @@ body.prose main {
   tab-size: 4;
   cursor: text;
 }
-.lines .t:empty::before {
-  content: ' ';
-}
 .code.wrapped .lines {
   width: 100%;
 }
@@ -745,14 +587,218 @@ body.prose main {
   font-weight: 700;
   box-shadow: inset 3px 0 var(--salient);
 }
-.note {
-  padding: 14px 0;
-  color: var(--faded);
+
+/* ---- rendered Markdown and images */
+/* the box of rendered Markdown, whose content is drawn in its shadow root (app/md.css). It contains everything drawn
+   inside: nothing can be positioned or painted outside it, or stack above the app */
+.md {
+  display: block;
+  contain: layout paint;
+  isolation: isolate;
+  font: 400 16px/1.75 var(--sans);
+  padding: 6px 0 0;
+  max-width: var(--prose-w);
+  overflow-wrap: break-word; /* a long word or URL wraps rather than being cut off at the edge */
+}
+.md.orig {
+  opacity: 0.5;
+}
+.md.alt {
+  opacity: 0.75;
 }
 .pv {
   max-width: 100%;
   background: repeating-conic-gradient(var(--subtle) 0 25%, transparent 0 50%) 0 0/16px 16px;
 }
+
+/* ---- repository and folder pages, the Library */
+.card {
+  padding: 4px 0 8px;
+}
+.card h1 {
+  font: 700 22px/1.2 var(--mono);
+  color: var(--strong);
+  margin: 4px 0 8px;
+}
+.card p {
+  max-width: 62ch;
+}
+/* after .card, so that a note in a card keeps its own padding */
+.note {
+  padding: 14px 0;
+  color: var(--faded);
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 8px;
+}
+.chips a {
+  font-size: 12.5px;
+  padding: 2px 8px;
+  background: var(--hi);
+  border: 1px solid var(--subtle);
+  max-width: 100%;
+}
+.rdh {
+  font-size: 12px;
+  color: var(--faded);
+  margin: 12px 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.list {
+  margin: 0 0 18px;
+  border-top: 1px solid var(--subtle);
+}
+.list li {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--subtle);
+}
+.list a {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  padding: 0 6px;
+}
+.list .nm {
+  flex: 1;
+}
+.list .sz {
+  font-size: 12px;
+  color: var(--faded);
+  white-space: nowrap;
+}
+.list li > button {
+  margin-right: 4px;
+}
+.list.lib a {
+  min-height: 52px;
+}
+.list.lib .nm {
+  white-space: normal;
+}
+.list.lib small {
+  display: block;
+  font-size: 12px;
+  color: var(--faded);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.list.lib .warn {
+  color: var(--crit);
+}
+@media (max-width: 600px) {
+  .list.lib li {
+    flex-wrap: wrap;
+  }
+  .list.lib li > a {
+    flex-basis: 100%;
+  }
+  .list.lib li > button {
+    margin: 0 0 8px 31px;
+  }
+  .list.lib li > button + button {
+    margin-left: 1px;
+  }
+}
+
+/* ---- forms and buttons: adding a repository, Settings, diagnostics */
+.field {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0;
+}
+.field label {
+  font-weight: 700;
+  color: var(--strong);
+  font-size: 13px;
+}
+/* .field .chk outranks .field label, which styles the field's heading label */
+.field .chk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--fg);
+}
+.chk input {
+  width: 18px;
+  height: 18px;
+}
+.two {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 6px;
+}
+@media (max-width: 600px) {
+  .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.txt {
+  width: 100%;
+  min-height: 40px;
+  border-bottom: 1px solid var(--faded);
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 14px;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  background: var(--subtle);
+  font-weight: 400;
+}
+.btn[aria-disabled='true'] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.hint {
+  font-size: 12.5px;
+  color: var(--faded);
+}
+.zipalt {
+  margin-top: 18px;
+}
+.zipalt summary {
+  font-size: 13px;
+}
+.diag {
+  margin-top: 28px;
+  font-size: 12.5px;
+}
+.diag pre {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  background: var(--hi);
+  font: 400 12px/1.6 var(--code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diag .acts {
+  margin-top: 10px;
+}
+.build {
+  font-size: 11.5px;
+  color: var(--faded);
+  margin: 28px 0 0;
+}
+
+/* ---- overlays: the search finder, the outline sheet and the repository sheet */
 .ovl {
   position: fixed;
   inset: 0;
@@ -772,31 +818,18 @@ body.prose main {
 }
 .frow {
   display: flex;
-  align-items: stretch;
   background: var(--subtle);
   height: 36px;
 }
 .frow label {
-  background: var(--salient);
-  color: var(--bg);
-  font-weight: 700;
   padding: 0 10px;
   line-height: 36px;
   font-size: 13px;
 }
 .frow input {
   flex: 1;
-  border: 0;
-  background: var(--hi);
-  font: 400 16px var(--mono);
-  padding: 0 10px;
-}
-.frow input:focus {
-  outline: 0;
 }
 .frow button {
-  min-height: 0;
-  height: 36px;
   background: none;
   color: var(--faded);
 }
@@ -823,47 +856,56 @@ body.prose main {
 }
 .sfoot .hint {
   flex: 1 1 220px;
-  margin: 0;
 }
-.sfoot .hint:empty {
+.sfoot > :empty {
   display: none;
 }
-#sfx:empty {
-  display: none;
+.tabs {
+  display: flex;
+  gap: 1px;
+  padding: 6px 8px;
+  align-items: center;
+  font-size: 12.5px;
 }
-.list.lib a {
-  min-height: 52px;
+.tabs button {
+  min-height: 26px;
 }
-.list.lib .warn {
-  color: var(--crit);
-}
-@media (max-width: 600px) {
-  .list.lib li {
-    flex-wrap: wrap;
-  }
-  .list.lib li > a {
-    flex-basis: 100%;
-  }
-  .list.lib li > button {
-    margin: 0 0 8px 31px;
-  }
-  .list.lib li > button + button {
-    margin-left: 1px;
-  }
-  .two {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-.list.lib small {
-  display: block;
-  font-size: 12px;
+#fstat {
+  margin-left: auto;
   color: var(--faded);
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.list.lib .nm {
-  white-space: normal;
+#res {
+  padding: 0 0 6px;
+  overflow: auto;
+  font-size: 13px;
 }
+#res a {
+  display: block;
+  padding: 6px 12px;
+  border-top: 1px solid var(--subtle);
+}
+#res a.sel,
+#res a:hover {
+  background: var(--hi);
+  box-shadow: inset 3px 0 var(--salient);
+}
+#res small {
+  display: block;
+  color: var(--faded);
+  font-size: 12px;
+}
+#res code {
+  display: block;
+  font: 400 12.5px var(--code);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#res mark {
+  background: color-mix(in srgb, var(--popout) 28%, transparent);
+  color: var(--strong);
+}
+
+/* ---- outline: a column beside the file from 1000px, a sheet below */
 #ol {
   display: none;
 }
@@ -904,9 +946,6 @@ body.prose main {
   gap: 8px;
   padding: 2px 8px 6px;
 }
-.olh b {
-  font-size: 12.5px;
-}
 .olh span {
   color: var(--faded);
   font-size: 12px;
@@ -915,20 +954,9 @@ body.prose main {
   width: calc(100% - 16px);
   margin: 0 8px 6px;
   height: 30px;
-  border: 0;
   border-bottom: 1px solid var(--subtle);
-  background: var(--hi);
-  font: 400 13px var(--mono);
+  font-size: 13px;
   padding: 0 8px;
-}
-.olq:focus {
-  outline: 0;
-  border-color: var(--salient);
-}
-.oll {
-  list-style: none;
-  margin: 0;
-  padding: 0;
 }
 .oll button {
   display: flex;
@@ -939,27 +967,12 @@ body.prose main {
   padding: 3px 8px;
   background: none;
   text-align: left;
-  color: var(--fg);
-  white-space: nowrap;
   overflow: hidden;
-}
-.oll button:hover {
-  background: var(--hi);
 }
 .oll button.cur {
   background: var(--subtle);
   color: var(--strong);
   box-shadow: inset 2px 0 var(--salient);
-}
-.oll .ok {
-  flex: none;
-  font-size: 10.5px;
-  color: var(--salient);
-  min-width: 2.2em;
-}
-.oll .onm {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 #olsheet .frow label {
   white-space: nowrap;
@@ -972,6 +985,8 @@ body.prose main {
 #olsheet .oll button {
   min-height: 38px;
 }
+
+/* ---- the symbol popover: go to definition, find references */
 .pop {
   position: fixed;
   z-index: 45;
@@ -991,12 +1006,8 @@ body.prose main {
   flex: 1;
   font: 700 14px var(--code);
   color: var(--strong);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .pop .px {
-  min-height: 30px;
   width: 32px;
   padding: 0;
   background: none;
@@ -1019,8 +1030,6 @@ body.prose main {
   cursor: default;
 }
 .pop .pl {
-  list-style: none;
-  margin: 0;
   padding: 0 0 6px;
   max-height: min(50vh, 320px);
   overflow: auto;
@@ -1040,78 +1049,11 @@ body.prose main {
   text-align: left;
   border-top: 1px solid var(--subtle);
 }
-.pop .pl button:hover {
-  background: var(--hi);
-}
 .pop .pl .ok {
-  flex: none;
-  font-size: 10.5px;
-  color: var(--salient);
   min-width: 3em;
 }
-.pop .pl .pp {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pop .pl b {
-  color: var(--strong);
-}
-::highlight(defword) {
-  background-color: color-mix(in srgb, var(--salient) 25%, transparent);
-}
-.tabs {
-  display: flex;
-  gap: 1px;
-  padding: 6px 8px;
-  align-items: center;
-  font-size: 12.5px;
-}
-.tabs button {
-  min-height: 26px;
-}
-#fstat {
-  margin-left: auto;
-  color: var(--faded);
-}
-#res {
-  list-style: none;
-  margin: 0;
-  padding: 0 0 6px;
-  overflow: auto;
-  font-size: 13px;
-}
-#res a {
-  display: block;
-  padding: 6px 12px;
-  color: var(--fg);
-  border-top: 1px solid var(--subtle);
-}
-#res a.sel,
-#res a:hover {
-  background: var(--hi);
-  text-decoration: none;
-  box-shadow: inset 3px 0 var(--salient);
-}
-#res small {
-  display: block;
-  color: var(--faded);
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#res code {
-  display: block;
-  font: 400 12.5px var(--code);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  color: var(--fg);
-}
-#res mark {
-  background: color-mix(in srgb, var(--popout) 28%, transparent);
-  color: var(--strong);
-}
+
+/* ---- echo line and drop target */
 .toast {
   position: fixed;
   left: 0;
@@ -1122,7 +1064,6 @@ body.prose main {
   padding: 0 12px;
   background: var(--bg);
   border-top: 1px solid var(--subtle);
-  color: var(--fg);
   font-size: 12.5px;
   z-index: 60;
 }
@@ -1136,4 +1077,13 @@ body.drag::after {
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   color: var(--salient);
   font: 700 22px var(--mono);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #trs.busy::before {
+    animation-duration: 2.4s;
+  }
+  aside {
+    transition: none;
+  }
 }
