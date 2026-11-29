@@ -91,9 +91,8 @@ export function parseHash(h) {
   };
 }
 export const saveRepos = () => LS.set('gv-repos', REPOS);
-/* the branch a GitHub repository stays on, or '' when it follows the default branch. Entries saved before
-   "pinned" existed are pinned when their id names the branch ("owner/repo#branch") */
-export const pinnedBranch = r => (r.kind === 'gh' && (r.pinned ?? r.id.includes('#')) ? r.branch : '');
+/* the branch a GitHub repository stays on, or '' when it follows the default branch */
+export const pinnedBranch = r => (r.kind === 'gh' && r.pinned ? r.branch : '');
 export function navPush(p, line) {
   const t = NAV.s[NAV.i];
   if (t && t.p === p && t.line === line) return;
