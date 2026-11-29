@@ -111,7 +111,8 @@ button {
   cursor: pointer;
   white-space: nowrap;
 }
-button:hover {
+button:hover,
+.tools a:hover {
   background: color-mix(in srgb, var(--faded) 35%, var(--subtle));
 }
 svg.ic {
@@ -138,7 +139,6 @@ svg.dirc {
 /* ---- shared patterns */
 /* pressed and primary controls: filled with the salient colour */
 button[aria-pressed='true'],
-.tools button[aria-pressed='true'],
 .btn.pri,
 #trgo,
 .frow label {
@@ -150,6 +150,12 @@ button[aria-pressed='true'],
 #trgo,
 .frow label {
   font-weight: 700;
+}
+/* unavailable controls */
+button:disabled,
+[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
 }
 /* links that work as controls: text colour, and no underline under the pointer */
 .bar .nav,
@@ -191,6 +197,15 @@ button[aria-pressed='true'],
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* the selected row: a bar in the salient colour at its left edge */
+.tree .dr.on,
+.tree a.on,
+.lines .n.hl,
+.oll button.cur,
+#res a.sel,
+#res a:hover {
+  box-shadow: inset 3px 0 var(--salient);
+}
 /* text fields */
 .txt,
 .frow input,
@@ -209,7 +224,7 @@ button[aria-pressed='true'],
 /* the kind of a symbol, before its name */
 .ok {
   flex: none;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--salient);
   min-width: 2.2em;
 }
@@ -245,7 +260,7 @@ button[aria-pressed='true'],
 .bar .nav {
   display: flex;
   align-items: center;
-  padding: 0 7px;
+  padding: 0 8px;
 }
 .bar .nav svg.ic {
   color: inherit;
@@ -254,8 +269,6 @@ button[aria-pressed='true'],
 }
 .bar .nav:disabled {
   color: var(--faded);
-  opacity: 0.45;
-  cursor: default;
   background: none;
 }
 .bar .hsep {
@@ -273,14 +286,9 @@ body.lib #hm {
   background: var(--faded);
   color: var(--bg);
   font-weight: 700;
-  padding: 0 11px;
 }
 #tb:hover {
   background: var(--salient);
-}
-#tb:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 #rname {
   flex: 0 1 auto;
@@ -309,9 +317,6 @@ body.lib #hm {
 #where .cur {
   font-weight: 700;
   color: var(--strong);
-}
-#sb {
-  padding: 0 9px;
 }
 
 /* ---- sidebar: a drawer below 900px, a column from 900px */
@@ -416,7 +421,6 @@ body.nav .scrim {
 .tree .dr.on,
 .tree a.on {
   background: var(--subtle);
-  box-shadow: inset 3px 0 var(--salient);
 }
 .tree .dr.on > a,
 .tree a.on {
@@ -436,7 +440,7 @@ body.prose main {
 }
 .meta {
   color: var(--faded);
-  font-size: 12.5px;
+  font-size: 13px;
   margin-bottom: 8px;
 }
 .meta.dm {
@@ -448,7 +452,7 @@ body.prose main {
   display: flex;
   gap: 1px;
   margin: 2px 0 10px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .tools a,
 .tools button {
@@ -457,16 +461,13 @@ body.prose main {
   flex: none;
   min-height: 28px;
   padding: 0 10px;
-  background: var(--subtle);
 }
-.tools a:hover {
-  background: color-mix(in srgb, var(--faded) 35%, var(--subtle));
+.tools a {
+  background: var(--subtle);
 }
 .tools button:disabled {
   background: var(--hi);
   color: var(--faded);
-  opacity: 0.55;
-  cursor: not-allowed;
 }
 .tools .tm {
   margin-left: auto;
@@ -491,7 +492,7 @@ body.prose main {
   flex-wrap: wrap;
   gap: 6px;
   margin: 0 0 12px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 /* the language and model selects, redrawn as parts are saved, lay out as items of the bar */
 #trsel {
@@ -585,7 +586,6 @@ body.prose main {
 .lines .n.hl {
   color: var(--salient);
   font-weight: 700;
-  box-shadow: inset 3px 0 var(--salient);
 }
 
 /* ---- rendered Markdown and images */
@@ -635,7 +635,7 @@ body.prose main {
   margin: 4px 0 8px;
 }
 .chips a {
-  font-size: 12.5px;
+  font-size: 13px;
   padding: 2px 8px;
   background: var(--hi);
   border: 1px solid var(--subtle);
@@ -764,11 +764,10 @@ body.prose main {
   font-weight: 400;
 }
 .btn[aria-disabled='true'] {
-  opacity: 0.45;
   pointer-events: none;
 }
 .hint {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--faded);
 }
 .zipalt {
@@ -779,7 +778,7 @@ body.prose main {
 }
 .diag {
   margin-top: 28px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .diag pre {
   margin: 10px 0 0;
@@ -793,7 +792,7 @@ body.prose main {
   margin-top: 10px;
 }
 .build {
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--faded);
   margin: 28px 0 0;
 }
@@ -865,10 +864,10 @@ body.prose main {
   gap: 1px;
   padding: 6px 8px;
   align-items: center;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .tabs button {
-  min-height: 26px;
+  min-height: 28px;
 }
 #fstat {
   margin-left: auto;
@@ -887,7 +886,6 @@ body.prose main {
 #res a.sel,
 #res a:hover {
   background: var(--hi);
-  box-shadow: inset 3px 0 var(--salient);
 }
 #res small {
   display: block;
@@ -896,7 +894,7 @@ body.prose main {
 }
 #res code {
   display: block;
-  font: 400 12.5px var(--code);
+  font: 400 13px var(--code);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -930,7 +928,7 @@ body.prose main {
     overflow: auto;
     border-left: 1px solid var(--subtle);
     padding: 0 0 12px;
-    font-size: 12.5px;
+    font-size: 13px;
   }
 }
 .olhead {
@@ -963,7 +961,7 @@ body.prose main {
   align-items: baseline;
   gap: 6px;
   width: 100%;
-  min-height: 26px;
+  min-height: 28px;
   padding: 3px 8px;
   background: none;
   text-align: left;
@@ -972,7 +970,6 @@ body.prose main {
 .oll button.cur {
   background: var(--subtle);
   color: var(--strong);
-  box-shadow: inset 2px 0 var(--salient);
 }
 #olsheet .frow label {
   white-space: nowrap;
@@ -983,7 +980,7 @@ body.prose main {
   font-size: 14px;
 }
 #olsheet .oll button {
-  min-height: 38px;
+  min-height: 36px;
 }
 
 /* ---- the symbol popover: go to definition, find references */
@@ -1020,20 +1017,11 @@ body.prose main {
   gap: 6px;
   padding: 10px 12px;
 }
-.pop .pa .btn {
-  min-height: 38px;
-  padding: 0 12px;
-  font-size: 13px;
-}
-.pop .pa .btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
 .pop .pl {
   padding: 0 0 6px;
   max-height: min(50vh, 320px);
   overflow: auto;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .pop .pl:empty {
   display: none;
@@ -1043,7 +1031,7 @@ body.prose main {
   align-items: baseline;
   gap: 8px;
   width: 100%;
-  min-height: 34px;
+  min-height: 36px;
   padding: 4px 12px;
   background: none;
   text-align: left;
@@ -1064,7 +1052,7 @@ body.prose main {
   padding: 0 12px;
   background: var(--bg);
   border-top: 1px solid var(--subtle);
-  font-size: 12.5px;
+  font-size: 13px;
   z-index: 60;
 }
 body.drag::after {
