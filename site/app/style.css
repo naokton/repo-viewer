@@ -832,6 +832,7 @@ body.prose main {
 }
 .tabs {
   display: flex;
+  flex-wrap: wrap; /* a long status goes below the buttons instead of squeezing them */
   gap: 1px;
   padding: 6px 8px;
   align-items: center;
@@ -842,6 +843,7 @@ body.prose main {
 }
 #fstat {
   margin-left: auto;
+  text-align: right;
   color: var(--faded);
 }
 #res {

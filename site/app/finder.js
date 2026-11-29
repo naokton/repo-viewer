@@ -89,7 +89,11 @@ async function textSearch() {
   const hits = [],
     sc = refScope && !scopeAll ? refScope.test : null;
   stat.textContent = 'Searching…';
-  const tf = await ensureTexts(
+  const {
+    texts: tf,
+    failed,
+    error,
+  } = await ensureTexts(
     RD.files.filter(f => f.kind === 't' && (!sc || sc(f))),
     (d, n) => {
       if (g === gen) stat.textContent = `Downloading files ${d}/${n}…`;
@@ -124,6 +128,9 @@ async function textSearch() {
   }
   if (g !== gen) return;
   stat.textContent = hits.length + (hits.length >= 300 ? '+' : '') + ' found' + (wre ? ' (whole word)' : '');
+  /* files that could not be downloaded were not searched: say so, so a short list is not taken for all there is */
+  if (failed)
+    stat.textContent += ` · ${failed.toLocaleString()} file${failed > 1 ? 's' : ''} not searched. ${error?.message || ''}`;
   paint(
     hits
       .map(([f, ln, line, k]) => {

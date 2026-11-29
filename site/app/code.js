@@ -21,7 +21,7 @@ function getIndex() {
     map = new Map();
   return (RD.index = (async () => {
     const want = RD.files.filter(f => f.kind === 't' && !isMd(f.path) && f.size < 600000 && hasDefs(f));
-    const tf = await ensureTexts(
+    const { texts: tf } = await ensureTexts(
       want,
       (d, n) => {
         const b = $('#pdef');

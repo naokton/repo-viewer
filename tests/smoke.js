@@ -520,6 +520,63 @@ for (const src of [
     await go('#gh/acme/tools@a@b/README.md');
     await expect('a branch with "@" is offered whole', '#gh/acme/tools@a@b/README.md', '@ a@b');
 
+    // downloaded GitHub files are forgotten, so the next views download them again
+    const forgetFiles = () =>
+      page.evaluate(
+        () =>
+          new Promise((res, rej) => {
+            const o = indexedDB.open('repo-viewer');
+            o.onsuccess = () => {
+              const t = o.result.transaction('files', 'readwrite');
+              t.objectStore('files').clear();
+              t.oncomplete = () => (o.result.close(), res());
+              t.onerror = () => rej(t.error);
+            };
+          }),
+      );
+    const contents = () => apiPaths.filter(p => p.includes('/contents/'));
+    await forgetFiles();
+    await page.evaluate(() => localStorage.setItem('gv-sec-github', 'github_pat_test'));
+    const before = contents().length;
+    await go('#gh/acme/tools/README.md');
+    await expect('a public file is downloaded…', '#gh/acme/tools/README.md', 'Hi');
+    await step('… from raw.githubusercontent.com even with a token, sparing the API limit', async () =>
+      assert.strictEqual(contents().length, before),
+    );
+    const limited = r =>
+      r.fulfill({
+        status: 429,
+        headers: {
+          'retry-after': '30',
+          'access-control-allow-origin': '*',
+          'access-control-expose-headers': 'retry-after',
+        },
+        body: '',
+      });
+    await page.route('https://raw.githubusercontent.com/**', limited);
+    await go('#gh/acme/tools/src/app.js');
+    await expect('when raw refuses, a token lets the API stand in', '#gh/acme/tools/src/app.js', 'const');
+    await step('… through the contents API', async () =>
+      assert(contents().some(p => p.endsWith('/contents/src/app.js'))),
+    );
+    await page.evaluate(() => localStorage.removeItem('gv-sec-github'));
+    await forgetFiles();
+    await go('#gh/acme/tools/');
+    await page.reload(); // drops the texts held in memory too
+    await page.click('#sb');
+    await page.click('#finder .tabs button[data-m="text"]');
+    await page.fill('#q', 'zzz');
+    await step('a content search says which files it could not download, and why', () =>
+      page.waitForFunction(() =>
+        /0 found · 2 files not searched\. GitHub is limiting downloads\. Try again in 30 seconds\./.test(
+          document.querySelector('#fstat').textContent,
+        ),
+      ),
+    );
+    await page.unroute('https://raw.githubusercontent.com/**', limited);
+    // the browser logs each refused download
+    for (let i = errors.length; i--;) if (/status of 429/.test(errors[i])) errors.splice(i, 1);
+
     assert.deepStrictEqual(errors, [], 'page errors');
     console.log(`ok: ${passed} steps passed`);
   } catch (e) {
