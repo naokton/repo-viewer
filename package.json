@@ -4,8 +4,8 @@
   "description": "Development tools only; the site itself has no build step.",
   "scripts": {
     "test": "node tests/smoke.js",
-    "format": "prettier --write \"site/app/**\" site/sw.js tests",
-    "format:check": "prettier --check \"site/app/**\" site/sw.js tests"
+    "format": "prettier --write \"site/app/**\" site/sw.js tests worker",
+    "format:check": "prettier --check \"site/app/**\" site/sw.js tests worker"
   },
   "devDependencies": {
     "playwright": "1.65.1",

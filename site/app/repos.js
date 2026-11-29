@@ -222,12 +222,113 @@ export function loadFile(f) {
   p.finally(() => loading.delete(key)).catch(() => {});
   return p;
 }
+/* ---------- a whole commit as one ZIP, from the app's own server ---------- */
+/* When many files are missing, the ZIP of the commit is one request instead of one per file. Only a host running
+   worker/index.js serves it (at zip/<owner>/<repo>/<sha>, marking its replies with x-rv-zip); elsewhere, such as
+   GitHub Pages, files keep downloading one by one */
+const ZIP_MIN = 40; /* fewer missing files than this download one by one */
+let zipHost = null; /* whether this host serves ZIPs; null until asked */
+/* asked once, without a token, so a private repository's token goes only to a host that relays it to GitHub */
+async function servesZips() {
+  if (zipHost == null)
+    try {
+      zipHost = !!(await fetch('zip/', { cache: 'no-store' })).headers.get('x-rv-zip');
+    } catch (e) {
+      return false; /* offline: ask again next time */
+    }
+  return zipHost;
+}
+const zips = new Map(); /* repository commit → its download, so searches typed meanwhile wait for the same one */
+let zipProg = null; /* the progress report of the latest caller waiting for a download */
+function loadZip(repo, rd, onProg) {
+  const key = fileKey(repo, '');
+  zipProg = onProg;
+  if (!zips.has(key)) {
+    const p = fetchZip(repo, rd);
+    zips.set(key, p);
+    /* a failed download may be tried again by a later search; one that worked is not needed again */
+    p.then(ok => ok || zips.delete(key));
+  }
+  return zips.get(key);
+}
+/* true when the ZIP's text files are in place */
+async function fetchZip(repo, rd) {
+  const tok = SECRETS.get('github');
+  if ((repo.priv && !tok) || !(await servesZips())) return false;
+  let r;
+  try {
+    /* no-store: the files are kept in IndexedDB, so neither the HTTP cache nor the service worker keeps the ZIP */
+    r = await fetch(`zip/${repo.full}/${repo.sha}`, {
+      cache: 'no-store',
+      headers: repo.priv ? { Authorization: 'Bearer ' + tok } : {},
+    });
+  } catch (e) {
+    return false;
+  }
+  if (!r.ok || !r.body || !r.headers.get('x-rv-zip')) return false;
+  let buf;
+  try {
+    const parts = [],
+      rdr = r.body.getReader();
+    let n = 0;
+    for (;;) {
+      const { done, value } = await rdr.read();
+      if (done) break;
+      parts.push(value);
+      n += value.length;
+      zipProg && zipProg(`ZIP ${(n / 1e6).toFixed(1)} MB`);
+    }
+    buf = new Uint8Array(n);
+    let o = 0;
+    for (const v of parts) {
+      buf.set(v, o);
+      o += v.length;
+    }
+  } catch (e) {
+    return false;
+  }
+  /* GitHub's ZIPs wrap everything in one top folder; keep only the text files still missing */
+  const rel = name => name.slice(name.indexOf('/') + 1),
+    want = new Set(rd.files.filter(f => f.kind === 't' && needsLoad(f)).map(f => f.path));
+  let files;
+  try {
+    files = fflate.unzipSync(buf, { filter: z => want.has(rel(z.name)) });
+  } catch (e) {
+    return false;
+  }
+  const save = [];
+  for (const [name, b] of Object.entries(files)) {
+    const f = rd.byPath.get(rel(name));
+    if (!f || !needsLoad(f)) continue;
+    settle(f, b);
+    save.push([fileKey(repo, f.path), b]);
+  }
+  IDB.putMany(save, 'files').catch(() => {});
+  return true;
+}
 /* load the texts of a list of files; returns the ones that turned out to be text. A file that fails to download
-   is left out this time and tried again by the next call */
+   is left out this time and tried again by the next call. onProg(text): what is being downloaded, such as
+   "files 3/40" or "ZIP 2.5 MB" */
 export async function ensureTexts(list, onProg, isStale) {
   for (const f of list)
     if (f.bytes && needsLoad(f)) loadFile(f); /* a ZIP's files: decoded at once, nothing to download */
-  const todo = list.filter(needsLoad);
+  let todo = list.filter(needsLoad);
+  if (zipHost !== false && R && R.kind === 'gh' && todo.length >= ZIP_MIN) {
+    /* files kept on the device from earlier visits first, in one read, so they do not count as missing */
+    const repo = R,
+      rd = RD;
+    try {
+      for (const [k, b] of await IDB.scan(fileKey(repo, ''), 'files')) {
+        const f = rd.byPath.get(k.slice(fileKey(repo, '').length));
+        if (f && needsLoad(f)) settle(f, b);
+      }
+    } catch (e) {}
+    todo = list.filter(needsLoad);
+    if (todo.length >= ZIP_MIN) {
+      await loadZip(repo, rd, onProg);
+      todo = list.filter(needsLoad);
+    }
+  }
   let done = 0,
     k = 0;
   const worker = async () => {
@@ -238,7 +339,7 @@ export async function ensureTexts(list, onProg, isStale) {
         await loadFile(f);
       } catch (e) {}
       done++;
-      onProg && onProg(done, todo.length);
+      onProg && onProg(`files ${done}/${todo.length}`);
     }
   };
   await Promise.all(Array.from({ length: Math.min(8, todo.length) }, worker));
@@ -488,7 +589,7 @@ export function openSettings(msg) {
     'Settings',
     `${msg ? `<p class="meta">${esc(msg)}</p>` : ''}
   ${row('skey', 'anthropic', 'Anthropic API key (for translation)', 'sk-ant-…', 'Create one at console.anthropic.com → API keys. A key just for this app with a spending limit is safest. It is sent only to api.anthropic.com from this browser; usage is billed to that key.')}
-  ${row('gkey', 'github', 'GitHub token (optional)', 'github_pat_…', 'A fine-grained token with read-only “Contents” access. Needed for private repositories and raises the API limit from 60 to 5,000 requests an hour. Sent only to api.github.com.')}
+  ${row('gkey', 'github', 'GitHub token (optional)', 'github_pat_…', 'A fine-grained token with read-only “Contents” access. Needed for private repositories and raises the API limit from 60 to 5,000 requests an hour. Sent only to api.github.com, and to this app’s own server where it downloads a private repository as one ZIP (Cloudflare hosting).')}
   <div class="acts"><button id="ssave" class="btn pri">Save</button><button id="sclr" class="btn">Remove both</button></div>`,
   );
   /* set the saved keys as properties, never as value="…" attributes, so no CSS selector can match them */

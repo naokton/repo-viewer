@@ -23,9 +23,9 @@ function getIndex() {
     const want = RD.files.filter(f => f.kind === 't' && !isMd(f.path) && f.size < 600000 && hasDefs(f));
     const tf = await ensureTexts(
       want,
-      (d, n) => {
+      t => {
         const b = $('#pdef');
-        if (b && b.disabled) b.textContent = `Downloading ${d}/${n}…`;
+        if (b && b.disabled) b.textContent = `Downloading ${t}…`;
       },
       () => R !== r,
     );

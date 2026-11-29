@@ -155,6 +155,17 @@ export const IDB = {
   put(id, v, st = 'zips') {
     return this.op(st, 'readwrite', s => s.put(v, id));
   },
+  /* many [id, value] pairs in one transaction */
+  async putMany(pairs, st) {
+    const d = await this.open();
+    return new Promise((res, rej) => {
+      const t = d.transaction(st, 'readwrite'),
+        s = t.objectStore(st);
+      for (const [id, v] of pairs) s.put(v, id);
+      t.oncomplete = () => res();
+      t.onerror = t.onabort = () => rej(t.error);
+    });
+  },
   del(id, st = 'zips') {
     return this.op(st, 'readwrite', s => s.delete(id));
   },

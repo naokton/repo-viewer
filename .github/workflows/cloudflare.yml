@@ -1,0 +1,43 @@
+name: Cloudflare
+
+# Deploys site/ and worker/ to Cloudflare Workers. Run by hand for now; GitHub Pages stays the main deploy.
+# Needs the repository secrets CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers") and CLOUDFLARE_ACCOUNT_ID,
+# in the "cloudflare" environment.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: cloudflare
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    environment:
+      name: cloudflare
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Stamp the build with its commit
+        # the same stamp as the Pages workflow: build.js, build.json and the service worker's cache name
+        run: |
+          stamp=$(jq -nc --arg sha "$GITHUB_SHA" --arg date "$(git log -1 --format=%cI)" --arg repo "$GITHUB_REPOSITORY" \
+            '{sha: $sha, date: $date, repo: $repo}')
+          printf '%s\n' "$stamp" > site/build.json
+          printf 'export const BUILD = %s;\n' "$stamp" > site/app/build.js
+          sed -i "s/^const CACHE = 'rv-dev';$/const CACHE = 'rv-${GITHUB_SHA::12}';/" site/sw.js
+          grep -q "^const CACHE = 'rv-${GITHUB_SHA::12}';$" site/sw.js
+      - name: Deploy
+        run: npx --yes wrangler@4.169.1 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

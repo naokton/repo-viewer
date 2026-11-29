@@ -91,8 +91,8 @@ async function textSearch() {
   stat.textContent = 'Searching…';
   const tf = await ensureTexts(
     RD.files.filter(f => f.kind === 't' && (!sc || sc(f))),
-    (d, n) => {
-      if (g === gen) stat.textContent = `Downloading files ${d}/${n}…`;
+    t => {
+      if (g === gen) stat.textContent = `Downloading ${t}…`;
     },
     () => g !== gen,
   );

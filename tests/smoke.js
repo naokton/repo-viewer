@@ -78,12 +78,18 @@ const OTHER = zip({ 'other/notes.md': '# Notes\n\nHello world.\n' });
 
 const evilRequests = [];
 const apiPaths = []; // GitHub API paths requested, still encoded
-const fileBody = url => (url.endsWith('app.js') ? 'const a = 1;' : '# Hi');
+// acme/big has enough files that a content search asks for the ZIP of the whole commit
+const BIG = Array.from({ length: 50 }, (_, i) => `f${String(i).padStart(2, '0')}.txt`);
+const fileBody = url => (url.endsWith('app.js') ? 'const a = 1;' : /\/big\//i.test(url) ? 'a needle here\n' : '# Hi');
+const BIG_ZIP = zip(Object.fromEntries(BIG.map(n => ['Acme-Big-abc1234/' + n, 'a needle here\n'])));
 async function mockApis(page) {
   await page.route('https://api.github.com/**', r => {
     const u = new URL(r.request().url()),
-      json = o => r.fulfill({ json: o });
+      json = o => r.fulfill({ json: o }),
+      big = u.pathname.toLowerCase().startsWith('/repos/acme/big/') || u.pathname.toLowerCase() === '/repos/acme/big';
     apiPaths.push(u.pathname);
+    if (/\/git\/trees\//.test(u.pathname) && big)
+      return json({ tree: BIG.map(path => ({ type: 'blob', path, size: 14 })), truncated: false });
     if (/\/git\/trees\//.test(u.pathname))
       return json({
         tree: [
@@ -94,7 +100,7 @@ async function mockApis(page) {
       });
     if (/\/commits\//.test(u.pathname)) return json({ sha: 'abc1234def' });
     if (/\/contents\//.test(u.pathname)) return r.fulfill({ body: fileBody(u.pathname) });
-    return json({ full_name: 'Acme/Tools', default_branch: 'main', private: false });
+    return json({ full_name: big ? 'Acme/Big' : 'Acme/Tools', default_branch: 'main', private: false });
   });
   await page.route('https://raw.githubusercontent.com/**', r => r.fulfill({ body: fileBody(r.request().url()) }));
   await page.route('https://api.anthropic.com/**', r =>
@@ -547,6 +553,52 @@ for (const src of [
     await page.unroute('https://raw.githubusercontent.com/**', limited);
     // the browser logs each refused download
     errors.splice(mark, Infinity, ...errors.slice(mark).filter(m => !/status of 429/.test(m)));
+
+    // content search in a repository with many files not downloaded yet
+    const bigRaw = [],
+      zipReqs = [];
+    const countReqs = q => {
+      if (/raw\.githubusercontent\.com\/Acme\/Big\//.test(q.url())) bigRaw.push(q.url());
+      if (/\/zip\//.test(q.url())) zipReqs.push(new URL(q.url()).pathname);
+    };
+    page.on('request', countReqs);
+    const grep = async () => {
+      await page.click('#sb');
+      await page.click('#finder .tabs button[data-m="text"]');
+      await page.fill('#q', 'needle');
+      await page.waitForFunction(() => document.querySelector('#fstat').textContent === '50 found');
+      await page.keyboard.press('Escape');
+    };
+    await go('#gh/acme/big/');
+    await page.click('#ghgo');
+    await expect('a repository with many files opens', '#gh/acme/big/', 'f49.txt');
+    await step('a host without the ZIP endpoint (GitHub Pages) downloads the files one by one', async () => {
+      await grep();
+      assert.deepStrictEqual(zipReqs, ['/zip/'], 'the host was not asked once, or a ZIP was asked for');
+      assert.strictEqual(bigRaw.length, 50);
+    });
+    await page.evaluate(() => import('./app/core.js').then(m => m.IDB.op('files', 'readwrite', s => s.clear())));
+    const served = r =>
+      new URL(r.request().url()).pathname === '/zip/'
+        ? r.fulfill({ status: 204, headers: { 'x-rv-zip': '1' } })
+        : r.fulfill({ headers: { 'content-type': 'application/zip', 'x-rv-zip': '1' }, body: BIG_ZIP });
+    await page.route('**/zip/**', served);
+    await page.reload();
+    await step('a host with the ZIP endpoint (Cloudflare) downloads the commit in one request', async () => {
+      await grep();
+      assert.deepStrictEqual(zipReqs.slice(1), ['/zip/', '/zip/Acme/Big/abc1234def']);
+      assert.strictEqual(bigRaw.length, 50, 'files were downloaded one by one as well');
+    });
+    await page.reload();
+    await step('… and keeps its files, so the next search downloads nothing', async () => {
+      await grep();
+      assert.strictEqual(zipReqs.length, 3);
+      assert.strictEqual(bigRaw.length, 50);
+    });
+    await page.unroute('**/zip/**', served);
+    page.off('request', countReqs);
+    // the test server, like GitHub Pages, answers zip/ with 404
+    errors.splice(mark, Infinity, ...errors.slice(mark).filter(m => !/status of 404/.test(m)));
 
     assert.deepStrictEqual(errors, [], 'page errors');
     console.log(`ok: ${passed} steps passed`);
