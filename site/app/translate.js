@@ -63,13 +63,12 @@ const progress = (k, n) => (k === n ? ' ✓' : k ? ` (${k}/${n})` : '');
 const prompt = (L, i, n, path, chunk) =>
   `Translate the Markdown between the markers into ${L[2]}.\nOutput ONLY the translated Markdown: no preface, no notes, no markers, no code fence around the whole answer.\nRules:\n- Keep the Markdown structure exactly: headings, lists, tables, links, images, HTML tags and blank lines.\n- Do not translate fenced code blocks, inline code, URLs, link targets, file paths, commands or identifiers.\n- Keep product names and established technical terms in their usual form.\n- This is part ${i + 1} of ${n} of the file "${path}". Translate only this part.\n\n=====BEGIN=====\n${chunk}\n=====END=====`;
 /* saved translations of a file, one record per language and setting ("<model>|<effort>"):
-   "<repo>|<commit>|<path>|<lang>|<model>|<effort>" → { n: parts, out: translated parts, used, at }.
-   Older versions also kept a copy under "…|<lang>"; those count as made with other settings. */
+   "<repo>|<commit>|<path>|<lang>|<model>|<effort>" → { n: parts, out: translated parts, used, at } */
 async function savedOf(pre, n) {
   const recs = [];
   for (const [k, v] of await IDB.scan(pre, 'tr').catch(() => [])) {
     const [lg, model, eff] = k.slice(pre.length).split('|');
-    if (v?.n === n && v.out?.length) recs.push({ lg, setting: model ? model + '|' + eff : '', v });
+    if (v?.n === n && v.out?.length) recs.push({ lg, setting: model + '|' + eff, v });
   }
   return recs;
 }
@@ -92,12 +91,9 @@ export async function trView(f, bd, signal, fallback) {
     key = pre + lang + '|' + setting;
   const recs = await savedOf(pre, n);
   if (sig.aborted) return;
-  /* a record from an older version (no setting in its key) made with these settings counts as this setting's */
-  let mine =
-    recs.find(r => r.lg === lang && r.setting === setting) ||
-    recs.find(r => r.lg === lang && !r.setting && r.v.used === settings);
+  let mine = recs.find(r => r.lg === lang && r.setting === setting);
   /* without one for these settings, show the latest of the language */
-  const other = mine ? null : recs.filter(r => r.lg === lang).sort((a, b) => (b.v.at || 0) - (a.v.at || 0))[0]?.v;
+  const other = mine ? null : recs.filter(r => r.lg === lang).sort((a, b) => b.v.at - a.v.at)[0]?.v;
   let out = mine ? mine.v.out : [];
   if (fallback && !out.length && !other) return fallback();
   bd.innerHTML = `<div class="trbar"><span id="trsel"></span><button id="trgo"></button><span id="trs" role="status"></span></div><article class="md"></article>`;
@@ -145,8 +141,7 @@ export async function trView(f, bd, signal, fallback) {
       return `${fresh ? 'Retranslating' : 'Translating'}${n > 1 ? ` part ${Math.min(k + 1, n)} of ${n}` : ''} · ${settings}…`;
     if (k === n) return `${L[1]} · ${settings} · saved`;
     if (k) return `${k} of ${n} parts done · ${settings}`;
-    if (other)
-      return `Showing the saved translation made with ${other.used || 'other settings'} — none yet with ${settings}`;
+    if (other) return `Showing the saved translation made with ${other.used} — none yet with ${settings}`;
     return 'Not translated yet — showing the original';
   };
   const status = () => {
