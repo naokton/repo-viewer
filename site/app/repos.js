@@ -128,8 +128,7 @@ const ghHeaders = () => {
   if (t) h.Authorization = 'Bearer ' + t;
   return h;
 };
-/* fetch from GitHub; failures become messages that say what to do, with the HTTP status (status) and whether
-   GitHub is limiting requests (limited) */
+/* fetch from GitHub; failures become messages that say what to do, with the HTTP status (status) */
 async function ghFetch(url, init) {
   let r;
   try {
@@ -142,28 +141,17 @@ async function ghFetch(url, init) {
     try {
       m = (await r.json()).message || '';
     } catch (e) {}
-    /* the primary limit leaves none remaining; a secondary limit or raw.githubusercontent.com's says how long to wait */
-    const rem = r.headers.get('x-ratelimit-remaining'),
-      wait = +r.headers.get('retry-after') || 0,
-      limited = r.status === 429 || (r.status === 403 && (rem === '0' || wait > 0));
-    const later = wait
-        ? ` Try again in ${wait < 120 ? wait + ' seconds' : Math.ceil(wait / 60) + ' minutes'}.`
-        : ' Try again later.',
-      e = Error(
-        r.status === 404
-          ? 'Not found. Private repositories need a GitHub token in Settings.'
-          : limited
-            ? (url.startsWith('https://api.github.com/')
-                ? 'GitHub API rate limit reached.'
-                : 'GitHub is limiting downloads.') +
-              later +
-              (SECRETS.get('github') ? '' : ' A GitHub token in Settings raises the limit.')
-            : r.status === 401
-              ? 'GitHub rejected the token in Settings.'
-              : m || 'GitHub API error ' + r.status,
-      );
+    const rem = r.headers.get('x-ratelimit-remaining');
+    const e = Error(
+      r.status === 404
+        ? 'Not found. Private repositories need a GitHub token in Settings.'
+        : (r.status === 403 || r.status === 429) && rem === '0'
+          ? 'GitHub API rate limit reached. Add a GitHub token in Settings or try again later.'
+          : r.status === 401
+            ? 'GitHub rejected the token in Settings.'
+            : m || 'GitHub API error ' + r.status,
+    );
     e.status = r.status;
-    e.limited = limited;
     throw e;
   }
   return r;
@@ -239,35 +227,27 @@ export function loadFile(f) {
   p.finally(() => loading.delete(key)).catch(() => {});
   return p;
 }
-/* load the texts of a list of files: { texts: the ones that turned out to be text, failed: how many could not be
-   downloaded, error: why (a limit, if any was hit) }. A file that fails to download is left out this time and tried
-   again by the next call; once GitHub limits requests, the rest are not asked for */
+/* load the texts of a list of files; returns the ones that turned out to be text. A file that fails to download
+   is left out this time and tried again by the next call */
 export async function ensureTexts(list, onProg, isStale) {
   for (const f of list)
     if (f.bytes && needsLoad(f)) loadFile(f); /* a ZIP's files: decoded at once, nothing to download */
   const todo = list.filter(needsLoad);
   let done = 0,
-    k = 0,
-    error = null;
+    k = 0;
   const worker = async () => {
-    while (k < todo.length && !error?.limited) {
+    while (k < todo.length) {
       if (isStale && isStale()) return;
       const f = todo[k++];
       try {
         await loadFile(f);
-      } catch (e) {
-        if (!error || e?.limited) error = e;
-      }
+      } catch (e) {}
       done++;
       onProg && onProg(done, todo.length);
     }
   };
   await Promise.all(Array.from({ length: Math.min(8, todo.length) }, worker));
-  return {
-    texts: list.filter(f => f.kind === 't' && f.text != null),
-    failed: todo.filter(needsLoad).length,
-    error,
-  };
+  return list.filter(f => f.kind === 't' && f.text != null);
 }
 export async function importGitHub(full, branch, targetId) {
   const st = $('#impst');

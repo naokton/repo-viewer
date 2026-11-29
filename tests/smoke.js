@@ -546,11 +546,7 @@ for (const src of [
     const limited = r =>
       r.fulfill({
         status: 429,
-        headers: {
-          'retry-after': '30',
-          'access-control-allow-origin': '*',
-          'access-control-expose-headers': 'retry-after',
-        },
+        headers: { 'access-control-allow-origin': '*' },
         body: '',
       });
     await page.route('https://raw.githubusercontent.com/**', limited);
@@ -560,19 +556,6 @@ for (const src of [
       assert(contents().some(p => p.endsWith('/contents/src/app.js'))),
     );
     await page.evaluate(() => localStorage.removeItem('gv-sec-github'));
-    await forgetFiles();
-    await go('#gh/acme/tools/');
-    await page.reload(); // drops the texts held in memory too
-    await page.click('#sb');
-    await page.click('#finder .tabs button[data-m="text"]');
-    await page.fill('#q', 'zzz');
-    await step('a content search says which files it could not download, and why', () =>
-      page.waitForFunction(() =>
-        /0 found · 2 files not searched\. GitHub is limiting downloads\. Try again in 30 seconds\./.test(
-          document.querySelector('#fstat').textContent,
-        ),
-      ),
-    );
     await page.unroute('https://raw.githubusercontent.com/**', limited);
     // the browser logs each refused download
     for (let i = errors.length; i--;) if (/status of 429/.test(errors[i])) errors.splice(i, 1);
