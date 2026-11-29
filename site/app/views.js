@@ -1,4 +1,4 @@
-// Repo Viewer: Library, file tree, folder view, Markdown and Mermaid.
+// Library, file tree, folder view, Markdown and Mermaid.
 import { $, LS, MD_HEADS, body, decUri, encPath, esc, fmt, ic, loadScript, main, parent, splitFm } from './core.js';
 import { hasLang, highlight, hlLang, icon, loadLang } from './types.js';
 import { R, RD, blobUrl, cur, curDir, dH, fH, gh, ghLink, setView } from './state.js';

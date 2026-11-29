@@ -1,4 +1,4 @@
-// Repo Viewer: App-wide controls (toolbar, keys, overlays) and start-up.
+// App-wide controls (toolbar, keys, overlays) and start-up.
 import { closeTop } from './layers.js';
 import {
   $,

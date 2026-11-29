@@ -1,4 +1,4 @@
-// Repo Viewer: What a file is, from its name: image, binary or text, Markdown, highlight.js language.
+// What a file is, from its name: image, binary or text, Markdown, highlight.js language.
 import { extOf, isBinary, loadScript } from './core.js';
 /* lookup tables have no prototype, so a file named "constructor" or "a.toString" finds nothing */
 const table = o => Object.assign(Object.create(null), o);

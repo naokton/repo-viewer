@@ -1,4 +1,4 @@
-/* Repo Viewer: rendered Markdown, inside the shadow root of each <article class="md">. The app's own stylesheet
+/* Rendered Markdown, inside the shadow root of each <article class="md">. The app's own stylesheet
    does not reach in here and these rules do not reach out; the theme's custom properties are inherited */
 * {
   box-sizing: border-box;

@@ -1,4 +1,4 @@
-// Repo Viewer: Repositories: ZIP and GitHub import, open, remove, add sheet, settings.
+// Repositories: ZIP and GitHub import, open, remove, add sheet, settings.
 import { closeLayer, openLayer } from './layers.js';
 import {
   $,

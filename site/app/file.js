@@ -1,4 +1,4 @@
-// Repo Viewer: File view: source, Markdown preview, translation, image.
+// File view: source, Markdown preview, translation, image.
 import { $, applyFs, body, copy, esc, fmt, main, parent, prefs, savePrefs } from './core.js';
 import { hasLang, highlight, isMd, langOf, loadLang, tooLarge } from './types.js';
 import { R, blobUrl, ghLink, navPush, setView } from './state.js';

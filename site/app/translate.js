@@ -1,4 +1,4 @@
-// Repo Viewer: Markdown translation with the user's Anthropic key, saved per language, model and effort.
+// Markdown translation with the user's Anthropic key, saved per language, model and effort.
 import { $, IDB, MODELS, SECRETS, curModel, esc, prefs, savePrefs, splitFm } from './core.js';
 import { R } from './state.js';
 import { openSettings } from './repos.js';
