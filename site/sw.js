@@ -1,5 +1,8 @@
 // Repo Viewer service worker: network first, cached copy when offline.
-const CACHE = 'rv-7c41e09b2d';
+// The Pages workflow puts the deployed commit in the cache name, so every deploy starts a fresh offline copy.
+const CACHE = 'rv-dev';
+/* names the deployed build; always asked of the network, never answered from the cache */
+const BUILD_JSON = new URL('build.json', location).pathname;
 const SHELL = [
   './',
   'index.html',
@@ -26,6 +29,7 @@ const SHELL = [
   'app/layers.js',
   'app/diag.js',
   'app/start.js',
+  'app/build.js',
   'icons/icon-180.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -34,7 +38,7 @@ self.addEventListener('install', e => {
   e.waitUntil(
     caches
       .open(CACHE)
-      .then(c => c.addAll(SHELL))
+      .then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' }))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -48,7 +52,7 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname === BUILD_JSON) return;
   e.respondWith(
     fetch(e.request)
       .then(r => {

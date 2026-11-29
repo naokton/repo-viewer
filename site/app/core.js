@@ -1,4 +1,5 @@
-// Repo Viewer: Shared helpers, preferences, theme, keys and on-device storage. Imports nothing from the app.
+// Repo Viewer: Shared helpers, preferences, theme, keys and on-device storage. Imports only the build stamp.
+import { BUILD } from './build.js';
 export const $ = s => document.querySelector(s),
   main = $('#main'),
   body = document.body;
@@ -19,43 +20,46 @@ export const LS = {
     } catch (e) {}
   },
 };
-let BUILDID = null;
-const bidText = () => (BUILDID ? ' · #' + BUILDID : '');
-/* the line at the foot of the Library; paintBuild() fills in the ID once it is known */
-export const buildLine = () => `<p class="build">Repo Viewer<span class="bid">${bidText()}</span></p>`;
-/* build ID: a short hash of the page and its scripts, so a stale cached copy is easy to spot */
+/* the build: the commit the Pages workflow deployed, from build.js ('dev' in a checkout) */
+export const buildName = () => (BUILD.sha === 'dev' ? 'dev' : BUILD.sha.slice(0, 7));
+/* the line at the foot of the Library: the commit, linked to GitHub, and when it was made */
+export function buildLine() {
+  const name = BUILD.repo
+    ? `<a href="https://github.com/${esc(BUILD.repo)}/commit/${esc(BUILD.sha)}" target="_blank" rel="noopener">${esc(buildName())}</a>`
+    : esc(buildName());
+  const date = BUILD.date
+    ? ' · ' + esc(new Date(BUILD.date).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }))
+    : '';
+  return `<p class="build">Repo Viewer · ${name}${date}<span class="bnew"></span></p>`;
+}
+/* build.json names the build deployed now; when it is another one, offer to reload. The service worker leaves
+   build.json alone, so offline this finds nothing rather than an old copy */
 export async function paintBuild() {
-  if (BUILDID === null) {
-    BUILDID = '';
-    try {
-      /* the page and every app module it loaded, in a fixed order */
-      const urls = [
-        'index.html',
-        ...new Set(
-          performance
-            .getEntriesByType('resource')
-            .map(e => e.name)
-            .filter(u => /\/app\/[\w-]+\.js$/.test(new URL(u).pathname))
-            .sort(),
-        ),
-      ];
-      const parts = await Promise.all(
-        urls.map(u =>
-          fetch(u, { cache: 'no-store' }).then(r => {
-            if (!r.ok) throw Error(u);
-            return r.arrayBuffer();
-          }),
-        ),
-      );
-      if (!/^\s*<!DOCTYPE html/i.test(UTF8.decode(parts[0].slice(0, 64)))) throw Error('not the page');
-      const all = await new Blob(parts).arrayBuffer();
-      BUILDID = [...new Uint8Array(await crypto.subtle.digest('SHA-256', all))]
-        .slice(0, 3)
-        .map(x => x.toString(16).padStart(2, '0'))
-        .join('');
-    } catch (e) {}
-  }
-  document.querySelectorAll('.build .bid').forEach(e => (e.textContent = bidText()));
+  if (BUILD.sha === 'dev') return;
+  let d = null;
+  try {
+    const r = await fetch('build.json', { cache: 'no-store' });
+    if (r.ok) d = await r.json();
+  } catch (e) {}
+  if (typeof d?.sha !== 'string' || d.sha === BUILD.sha) return;
+  document
+    .querySelectorAll('.build .bnew')
+    .forEach(
+      e => (e.innerHTML = `Build ${esc(d.sha.slice(0, 7))} is available <button data-act="reload">Reload</button>`),
+    );
+}
+/* reload into the deployed build: fetch the page and every file it loaded from this site past the HTTP cache
+   (GitHub Pages lets browsers keep files for 10 minutes), so the reload cannot mix in old ones */
+export async function reloadBuild() {
+  const urls = new Set([
+    location.href.split('#')[0],
+    ...performance
+      .getEntriesByType('resource')
+      .map(e => e.name)
+      .filter(u => new URL(u).origin === location.origin),
+  ]);
+  await Promise.all([...urls].map(u => fetch(u, { cache: 'reload' }).catch(() => {})));
+  location.reload();
 }
 export const MODELS = [
   ['claude-haiku-5-5', 'Haiku 5.5'],
