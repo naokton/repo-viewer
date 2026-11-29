@@ -52,10 +52,10 @@ highlight.js 11.11.1 (BSD-3-Clause), Mermaid 11.17.2 (MIT). Fonts from Google Fo
 The site needs no build step; `package.json` only pins the development tools.
 
 ```sh
-npm ci                                   # Playwright and Prettier, from the lockfile
-npx playwright install chromium          # once
-npm test                                 # browser smoke test; GitHub and Anthropic are simulated
-npm run format                           # Prettier for app/, tests/ and sw.js
+npm ci                                        # Playwright and Prettier, from the lockfile
+npx playwright install --only-shell chromium  # once
+npm test                                      # browser smoke test; GitHub and Anthropic are simulated
+npm run format                                # Prettier for app/, tests/ and sw.js
 ```
 
 The smoke test, `npm run format:check` and a [zizmor](https://docs.zizmor.sh/) audit of the workflows run on every pull
