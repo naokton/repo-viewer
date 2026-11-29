@@ -55,4 +55,7 @@ addEventListener('keydown', e => {
 if ('serviceWorker' in navigator && /^(https:|http:\/\/localhost)/.test(location.href))
   navigator.serviceWorker.register('sw.js').catch(() => {});
 if (!window.fflate) main.innerHTML = '<p class="note">Could not load libraries. Check your connection and reload.</p>';
-else loadMdStyles().then(() => route());
+else {
+  loadMdStyles();
+  route();
+}

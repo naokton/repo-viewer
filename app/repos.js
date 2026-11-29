@@ -243,27 +243,22 @@ export async function importGitHub(full, branch, targetId) {
     if (st) st.textContent = t;
   };
   try {
-    let tgt = targetId && REPOS.find(r => r.id === targetId);
-    if (tgt && tgt.kind === 'gh') {
-      /* a GitHub entry's id and address name its repository, so Update cannot turn it into another one */
-      if (full.toLowerCase() !== tgt.full.toLowerCase())
-        throw Error(`This entry is ${tgt.full}. Add ${full} as a new repository instead.`);
-      /* another branch (or following the default branch instead) is an entry of its own */
-      if (branch !== pinnedBranch(tgt)) tgt = null;
-    }
+    const tgt = targetId && REPOS.find(r => r.id === targetId);
+    /* a GitHub entry's id and address name its repository, so Update cannot turn it into another one */
+    if (tgt && tgt.kind === 'gh' && full.toLowerCase() !== tgt.full.toLowerCase())
+      throw Error(`This entry is ${tgt.full}. Add ${full} as a new repository instead.`);
     say('Contacting GitHub…');
     const g = await ghResolve(full, branch);
     say('Reading the file list…');
     const tree = await ghTree(g.full, g.sha);
+    /* an entry on the branch asked for: a GitHub entry pinned to it, or following the default branch when none was
+       asked for (another branch, or following instead of pinned, is an entry of its own); a ZIP on that branch */
+    const onBranch = r =>
+      r.kind === 'gh' ? pinnedBranch(r) === (branch ? g.branch : '') : !branch || (r.branch || '') === g.branch;
     const old =
-      tgt ||
-      REPOS.find(
-        r =>
-          r.full &&
-          r.full.toLowerCase() === g.full.toLowerCase() &&
-          /* no branch asked for: the entry that follows the default branch, not one kept on another branch */
-          (branch ? (r.branch || '') === g.branch : !pinnedBranch(r)),
-      );
+      tgt && (tgt.kind !== 'gh' || onBranch(tgt))
+        ? tgt
+        : REPOS.find(r => r.full && r.full.toLowerCase() === g.full.toLowerCase() && onBranch(r));
     const id = old ? old.id : freeId(g.full.toLowerCase() + (branch ? '#' + g.branch : ''));
     if (old && old.kind === 'gh' && old.sha && old.sha !== g.sha) purgeFiles(old);
     if (old && old.kind !== 'gh') {

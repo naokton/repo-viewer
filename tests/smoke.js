@@ -339,7 +339,7 @@ for (const src of [
             ),
           ),
           ATTRS = new Set(
-            'href src alt title align valign width height colspan rowspan start type checked disabled open lang dir class data-anchor data-id target rel loading referrerpolicy'.split(
+            'href src alt title align valign width height colspan rowspan start type checked disabled open lang dir class data-anchor data-id data-to target rel loading referrerpolicy'.split(
               ' ',
             ),
           );

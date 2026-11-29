@@ -1,6 +1,6 @@
 // Repo Viewer: Go to definition, outline column.
 import { closeLayer, openLayer } from './layers.js';
-import { $, body, esc, main, parent, prefs, resolve, savePrefs, tick } from './core.js';
+import { $, MD_HEADS, body, esc, main, parent, prefs, resolve, savePrefs, tick } from './core.js';
 import { isMd } from './types.js';
 import { R, RD, cur, fH } from './state.js';
 import { goTo } from './route.js';
@@ -270,15 +270,14 @@ export function markLine(line) {
   n.nextElementSibling.classList.add('hl');
   return n;
 }
-/* the headings of the Markdown shown, inside its article's shadow root */
-const mdHeads = () => [...(main.querySelector('#body .md')?.shadowRoot?.querySelectorAll('h1,h2,h3,h4,h5,h6') || [])];
 /* the heading on the page for each outline item of a Markdown file, or null. The outline comes from the source,
    whose headings the page does not always show one for one (an HTML <h1> logo, a heading inside a quote or list,
    a translation), so when the counts differ, items are matched to headings of the same level and text, in order */
 let mdEls = null;
 const normHead = s => s.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 function mdHeadEls() {
-  const hs = mdHeads();
+  /* the headings of the Markdown shown, inside its article's shadow root */
+  const hs = [...(main.querySelector('#body .md')?.shadowRoot?.querySelectorAll(MD_HEADS) || [])];
   if (mdEls && mdEls.items === OL && mdEls.n === hs.length && mdEls.first === hs[0]) return mdEls.els;
   let j = 0;
   const els =

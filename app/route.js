@@ -1,6 +1,6 @@
 // Repo Viewer: Routing: the address decides what is shown.
 import { closeLayers } from './layers.js';
-import { $, body, cleanFull, copy, esc, main, toast } from './core.js';
+import { $, body, copy, esc, main, toast } from './core.js';
 import {
   NAV,
   R,
@@ -68,13 +68,7 @@ export function goTo(h) {
 }
 /* a GitHub address for a repository that is not in the library: offer to open it from GitHub */
 function showGhOffer(L) {
-  if (L.src !== 'gh') return false;
-  /* "<repo>@<branch>": a repository name has no "@", a branch may */
-  const [own, rb = ''] = L.segs,
-    at = rb.indexOf('@'),
-    repo = at < 0 ? rb : rb.slice(0, at),
-    br = at < 0 ? '' : rb.slice(at + 1),
-    full = cleanFull(own + '/' + repo);
+  const { full, branch: br } = L;
   if (!full) return false;
   libView();
   main.innerHTML = `<section class="card"><h1>Open from GitHub</h1><p><b>${esc(full)}</b>${br ? ' @ ' + esc(br) : ''} is not in your library yet. Files are downloaded as you open them and kept on this device.</p>
@@ -114,7 +108,7 @@ const ACTIONS = {
 };
 main.addEventListener('click', e => {
   const b = e.target.closest('[data-act]');
-  if (b && main.contains(b) && !b.closest('.md')) ACTIONS[b.dataset.act]?.(b);
+  if (b && main.contains(b)) ACTIONS[b.dataset.act]?.(b); /* Markdown's own nodes are in shadow roots, out of reach */
 });
 $('#tree').addEventListener('click', e => {
   const b = e.target.closest('button[data-d]');

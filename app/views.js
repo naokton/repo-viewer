@@ -1,5 +1,5 @@
 // Repo Viewer: Library, file tree, folder view, Markdown and Mermaid.
-import { $, LS, body, decUri, encPath, esc, fmt, ic, loadScript, main, parent, splitFm } from './core.js';
+import { $, LS, MD_HEADS, body, decUri, encPath, esc, fmt, ic, loadScript, main, parent, splitFm } from './core.js';
 import { hasLang, highlight, hlLang, icon, loadLang } from './types.js';
 import { R, RD, blobUrl, cur, curDir, dH, fH, gh, ghLink, setView } from './state.js';
 import { setCrumbs } from './route.js';
@@ -173,34 +173,33 @@ const MD_PURIFY = {
   SANITIZE_DOM: false,
   RETURN_DOM_FRAGMENT: true,
 };
-/* the stylesheets of a shadow root: Markdown and syntax colours. Loaded once at start-up, which waits for them at
-   most 3 s; Markdown drawn before they arrive gets them when they do, and a sheet that fails is left out */
-let mdSheets = [];
+/* the stylesheets of every shadow root: Markdown and syntax colours, the latter also the document's (the code view).
+   They are live, so what was drawn before they are filled is styled when they are; a sheet that cannot be fetched
+   stays empty. Filled once at start-up, without holding up the first page */
+const MD_SHEET = new CSSStyleSheet(),
+  HL_SHEET = new CSSStyleSheet();
 export function loadMdStyles() {
-  const load = Promise.allSettled(
-    ['app/md.css', 'app/hl.css'].map(async u => {
-      const r = await fetch(u);
-      if (!r.ok) throw Error(u);
-      const sh = new CSSStyleSheet();
-      sh.replaceSync(await r.text());
-      return sh;
-    }),
-  ).then(rs => {
-    mdSheets = rs.filter(r => r.status === 'fulfilled').map(r => r.value);
-    for (const a of document.querySelectorAll('article.md'))
-      if (a.shadowRoot) a.shadowRoot.adoptedStyleSheets = mdSheets;
-  });
-  return Promise.race([load, new Promise(r => setTimeout(r, 3000))]);
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, HL_SHEET];
+  for (const [sh, u] of [
+    [MD_SHEET, 'app/md.css'],
+    [HL_SHEET, 'app/hl.css'],
+  ])
+    fetch(u)
+      .then(r => (r.ok ? r.text() : Promise.reject(Error(u))))
+      .then(t => sh.replace(t))
+      .catch(() => {});
 }
-/* a URL in Markdown at dir: a file or folder of the repository { path }, a web page { web }, an e-mail address or
+/* the base URL for Markdown at dir, for classify() */
+const REPO = 'https://repo.invalid',
+  repoBase = dir => REPO + '/' + (dir ? encPath(dir) + '/' : '');
+/* a URL in Markdown at base: a file or folder of the repository { path }, a web page { web }, an e-mail address or
    phone number { mail }, or null for anything else (javascript:, data:, a custom scheme, unparsable). The repository
    is a made-up https origin, so the browser's own URL parser decides what is relative: "//host", "http:host" and
    "\\host" name another host, while "https:x" is a path in the repository, as it would be on the page */
-const REPO = 'https://repo.invalid';
-function classify(raw, dir) {
+function classify(raw, base) {
   let u;
   try {
-    u = new URL(raw, REPO + '/' + (dir ? encPath(dir) + '/' : ''));
+    u = new URL(raw, base);
   } catch (e) {
     return null;
   }
@@ -212,22 +211,42 @@ function classify(raw, dir) {
   if (u.protocol === 'mailto:' || u.protocol === 'tel:') return { mail: u.href };
   return null;
 }
-const MD_HEADS = 'h1,h2,h3,h4,h5,h6';
+/* a link that opens in a new tab and sends no referrer (an HTML or an SVG <a>) */
+const newTab = (a, href) => {
+  a.setAttribute('href', href);
+  a.setAttribute('target', '_blank');
+  a.setAttribute('rel', 'noopener noreferrer');
+};
+/* a "#…" link in rendered Markdown (data-to: the name, lower-cased) scrolls to the heading or anchor of that name;
+   the app's own links start with "#" too, so only those are taken */
+function onAnchor(e) {
+  const a = e.target.closest('a[data-to]');
+  if (!a) return;
+  e.preventDefault();
+  const k = a.dataset.to,
+    t = [...this.querySelectorAll('[data-anchor]')].find(h => h.dataset.anchor === k || h.dataset.id === k);
+  t && t.scrollIntoView({ behavior: 'smooth' });
+}
 /* the shadow root of article el, holding text rendered as Markdown (front matter shown as a block). path: the
    file's path, for its relative links and images */
 export function renderMd(el, text, path) {
-  const root = el.shadowRoot || el.attachShadow({ mode: 'open' });
-  root.adoptedStyleSheets = mdSheets;
+  let root = el.shadowRoot;
+  if (!root) {
+    root = el.attachShadow({ mode: 'open' });
+    root.adoptedStyleSheets = [MD_SHEET, HL_SHEET];
+    root.addEventListener('click', onAnchor);
+  }
+
   if (!window.marked || !window.DOMPurify) {
     root.innerHTML = `<pre>${esc(text)}</pre>`;
     return;
   }
   const [, rest, fm] = splitFm(text),
     frag = DOMPurify.sanitize(marked.parse(rest, { gfm: true }), MD_PURIFY),
-    dir = parent(path);
+    base = repoBase(parent(path));
   /* class: only a code block's language; inputs: only task-list checkboxes, which cannot be ticked; id and name:
      kept only as anchors for "#…" links */
-  for (const x of frag.querySelectorAll('*')) {
+  for (const x of frag.querySelectorAll('[class],[id],[name],input')) {
     const lang = x.localName === 'code' && (x.getAttribute('class') || '').match(/(?:^|\s)(language-[\w+#.-]+)/);
     x.removeAttribute('class');
     if (lang) x.className = lang[1];
@@ -273,20 +292,13 @@ export function renderMd(el, text, path) {
     if (href == null) continue;
     if (href.startsWith('#')) {
       a.href = href;
-      a.addEventListener('click', e => {
-        e.preventDefault();
-        const k = decUri(href.slice(1)).toLowerCase(),
-          t = [...root.querySelectorAll('[data-anchor]')].find(h => h.dataset.anchor === k || h.dataset.id === k);
-        t && t.scrollIntoView({ behavior: 'smooth' });
-      });
+      a.dataset.to = decUri(href.slice(1)).toLowerCase();
       continue;
     }
-    const c = classify(href, dir);
+    const c = classify(href, base);
     if (!c) continue;
     if (c.web) {
-      a.href = c.web;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
+      newTab(a, c.web);
       continue;
     }
     if (c.mail) {
@@ -297,11 +309,7 @@ export function renderMd(el, text, path) {
     const f = RD.byPath.get(c.path);
     if (f) a.href = fH(f);
     else if (RD.dirIdx.has(c.path)) a.href = dH(c.path);
-    else if (R.full) {
-      a.href = gh(c.path);
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-    }
+    else if (R.full) newTab(a, gh(c.path));
   }
   /* an image shows a file of the repository, a data: URL or an https image; anything else becomes a note */
   for (const img of frag.querySelectorAll('img')) {
@@ -311,7 +319,7 @@ export function renderMd(el, text, path) {
       img.src = src;
       continue;
     }
-    const c = classify(src, dir),
+    const c = classify(src, base),
       f = c && c.path != null ? RD.byPath.get(c.path) : null;
     if (f && f.kind === 'i') {
       if (f.bytes) img.src = blobUrl(f);
@@ -416,15 +424,11 @@ const XLINK = 'http://www.w3.org/1999/xlink';
 function safeLinks(d) {
   for (const a of d.querySelectorAll('a')) {
     const raw = a.getAttribute('href') ?? a.getAttributeNS(XLINK, 'href'),
-      c = raw == null ? null : classify(raw, '');
+      c = raw == null ? null : classify(raw, repoBase(''));
     a.removeAttribute('href');
     a.removeAttributeNS(XLINK, 'href');
     a.removeAttribute('target');
-    if (c && c.web) {
-      a.setAttribute('href', c.web);
-      a.setAttribute('target', '_blank');
-      a.setAttribute('rel', 'noopener noreferrer');
-    }
+    if (c && c.web) newTab(a, c.web);
   }
 }
 async function renderMermaid(el) {
