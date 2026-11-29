@@ -1,6 +1,6 @@
-// Repo Viewer service worker: network first, cached copy when offline. Network requests revalidate with the
-// server (no-cache), so a deploy is seen at once rather than after GitHub Pages' 10-minute browser cache.
-// The Pages workflow puts the deployed commit in the cache name, so every deploy starts a fresh offline copy.
+// Repo Viewer service worker: network first, cached copy when offline.
+// Every request checks with the server, so a new deploy shows up on the next load.
+// The Pages workflow puts the commit in the cache name, so each deploy gets a fresh offline copy.
 const CACHE = 'rv-dev';
 const SHELL = [
   './',

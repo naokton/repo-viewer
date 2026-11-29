@@ -36,6 +36,7 @@ jobs:
           printf '%s\n' "$stamp" > site/build.json
           printf 'export const BUILD = %s;\n' "$stamp" > site/app/build.js
           sed -i "s/^const CACHE = 'rv-dev';$/const CACHE = 'rv-${GITHUB_SHA::12}';/" site/sw.js
+          # sed succeeds even when nothing matches; fail if the cache name was not stamped
           grep -q "^const CACHE = 'rv-${GITHUB_SHA::12}';$" site/sw.js
       - name: Upload site/
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
