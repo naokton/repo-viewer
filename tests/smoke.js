@@ -7,9 +7,10 @@ const http = require('http'),
   path = require('path'),
   assert = require('assert');
 const { chromium } = require('playwright');
-const { zipSync, strToU8 } = require('../lib/fflate.js');
+const { zipSync, strToU8 } = require('../site/lib/fflate.js');
 
-const ROOT = path.resolve(__dirname, '..');
+// the published site; the server below serves it at /
+const ROOT = path.resolve(__dirname, '..', 'site');
 const TYPES = {
   '.html': 'text/html',
   '.css': 'text/css',

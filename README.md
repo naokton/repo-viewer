@@ -1,7 +1,8 @@
 # Repo Viewer
 
 A fast, offline-capable reader for GitHub repositories and Markdown, made for iPad and phones.
-It is one static page (`index.html`) with its JavaScript modules and styles in `app/` and vendored libraries in `lib/` — no server, no build step.
+It is one static page (`site/index.html`) with its JavaScript modules and styles in `site/app/` and vendored libraries in
+`site/lib/` — no server, no build step. Everything in `site/` is published; everything outside it is development tooling.
 
 ## Features
 
@@ -15,9 +16,12 @@ It is one static page (`index.html`) with its JavaScript modules and styles in `
 
 ## Deploy on GitHub Pages
 
-1. Create a repository and put the contents of this folder at its root (keep `.nojekyll`).
-2. Settings → Pages → Build and deployment → Source: *Deploy from a branch* → `main` / `(root)`.
-3. Open `https://<user>.github.io/<repo>/`. On iPad/iPhone use Safari → Share → *Add to Home Screen*.
+1. Fork or push this repository to GitHub.
+2. Settings → Pages → Build and deployment → Source: *GitHub Actions*.
+3. Push to `main` (or run the *Pages* workflow by hand). It publishes the contents of `site/`.
+4. Open `https://<user>.github.io/<repo>/`. On iPad/iPhone use Safari → Share → *Add to Home Screen*.
+
+Any static host works too: serve the contents of `site/` as they are (keep `.nojekyll` when deploying from a branch).
 
 ## Keys (optional)
 
@@ -55,7 +59,7 @@ The site needs no build step; `package.json` only pins the development tools.
 npm ci                                        # Playwright and Prettier, from the lockfile
 npx playwright install --only-shell chromium  # once
 npm test                                      # browser smoke test; GitHub and Anthropic are simulated
-npm run format                                # Prettier for app/, tests/ and sw.js
+npm run format                                # Prettier for site/app/, site/sw.js and tests/
 ```
 
 The smoke test, `npm run format:check` and a [zizmor](https://docs.zizmor.sh/) audit of the workflows run on every pull
