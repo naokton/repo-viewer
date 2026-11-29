@@ -520,23 +520,11 @@ for (const src of [
     await go('#gh/acme/tools@a@b/README.md');
     await expect('a branch with "@" is offered whole', '#gh/acme/tools@a@b/README.md', '@ a@b');
 
-    // downloaded GitHub files are forgotten, so the next views download them again
-    const forgetFiles = () =>
-      page.evaluate(
-        () =>
-          new Promise((res, rej) => {
-            const o = indexedDB.open('repo-viewer');
-            o.onsuccess = () => {
-              const t = o.result.transaction('files', 'readwrite');
-              t.objectStore('files').clear();
-              t.oncomplete = () => (o.result.close(), res());
-              t.onerror = () => rej(t.error);
-            };
-          }),
-      );
     const contents = () => apiPaths.filter(p => p.includes('/contents/'));
-    await forgetFiles();
+    // forget the downloaded GitHub files, so the views below download them again
+    await page.evaluate(() => import('./app/core.js').then(m => m.IDB.op('files', 'readwrite', s => s.clear())));
     await page.evaluate(() => localStorage.setItem('gv-sec-github', 'github_pat_test'));
+    const mark = errors.length;
     const before = contents().length;
     await go('#gh/acme/tools/README.md');
     await expect('a public file is downloaded…', '#gh/acme/tools/README.md', 'Hi');
@@ -558,7 +546,7 @@ for (const src of [
     await page.evaluate(() => localStorage.removeItem('gv-sec-github'));
     await page.unroute('https://raw.githubusercontent.com/**', limited);
     // the browser logs each refused download
-    for (let i = errors.length; i--;) if (/status of 429/.test(errors[i])) errors.splice(i, 1);
+    errors.splice(mark, Infinity, ...errors.slice(mark).filter(m => !/status of 429/.test(m)));
 
     assert.deepStrictEqual(errors, [], 'page errors');
     console.log(`ok: ${passed} steps passed`);

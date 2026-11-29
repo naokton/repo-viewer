@@ -128,7 +128,7 @@ const ghHeaders = () => {
   if (t) h.Authorization = 'Bearer ' + t;
   return h;
 };
-/* fetch from GitHub; failures become messages that say what to do, with the HTTP status (status) */
+/* fetch from GitHub; failures become messages that say what to do */
 async function ghFetch(url, init) {
   let r;
   try {
@@ -142,7 +142,7 @@ async function ghFetch(url, init) {
       m = (await r.json()).message || '';
     } catch (e) {}
     const rem = r.headers.get('x-ratelimit-remaining');
-    const e = Error(
+    throw Error(
       r.status === 404
         ? 'Not found. Private repositories need a GitHub token in Settings.'
         : (r.status === 403 || r.status === 429) && rem === '0'
@@ -151,8 +151,6 @@ async function ghFetch(url, init) {
             ? 'GitHub rejected the token in Settings.'
             : m || 'GitHub API error ' + r.status,
     );
-    e.status = r.status;
-    throw e;
   }
   return r;
 }
@@ -206,17 +204,14 @@ export function loadFile(f) {
           headers: { ...ghHeaders(), Accept: 'application/vnd.github.raw' },
         });
       /* a public repository's files come from raw.githubusercontent.com, which does not count against the API limit,
-         even with a token; the API serves private ones, and with a token stands in when raw refuses (a limit, or a
+         even with a token; the API serves private ones, and with a token stands in when raw fails (a limit, or a
          repository made private since) */
-      let r;
-      if (repo.priv) r = await api();
-      else
-        try {
-          r = await ghFetch(`https://raw.githubusercontent.com/${repo.full}/${repo.sha}/${encPath(f.path)}`);
-        } catch (e) {
-          if (!e.status || !SECRETS.get('github')) throw e;
-          r = await api();
-        }
+      const r = await (repo.priv
+        ? api()
+        : ghFetch(`https://raw.githubusercontent.com/${repo.full}/${repo.sha}/${encPath(f.path)}`).catch(e => {
+            if (!SECRETS.get('github')) throw e;
+            return api();
+          }));
       b = new Uint8Array(await r.arrayBuffer());
       IDB.put(key, b, 'files').catch(() => {});
     }
